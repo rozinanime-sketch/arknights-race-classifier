@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     # Public metadata
     api_version: str = "1.0.0"
     model_name: str = "arknights-race-classifier"
-    model_version: str = "arknights-wd14-pytorch-5.0.0"
+    model_version: str = "arknights-wd14-pytorch-6.0.0"
 
     # Model artifacts (ONNX backbone + PyTorch-trained ONNX classification head)
     model_path: Path = BASE_DIR / "model" / "race_head.onnx"

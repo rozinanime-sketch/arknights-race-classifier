@@ -122,3 +122,42 @@ def make_upper_head_crop(
         return buffer.getvalue()
     finally:
         image.close()
+
+
+def make_lower_tail_crop(
+    image_bytes: bytes,
+    *,
+    max_pixels: int = 40_000_000,
+) -> bytes | None:
+    """Return PNG bytes of the lower 70% foreground bbox, or ``None`` for icon-sized input.
+
+    Trims empty white/transparent margins first so lateral tails (Savra, Phidia,
+    Forte, Kuranta, Zalak), fins (Aegir), and scales fill the 448x448 frame cleanly.
+    """
+    image = _open_validated_image(image_bytes, max_pixels=max_pixels)
+    try:
+        if image.getexif().get(274, 1) != 1:
+            image = ImageOps.exif_transpose(image)
+        if min(image.size) <= HEAD_CROP_MIN_SIDE:
+            return None
+        rgba = image.convert("RGBA")
+        arr = np.asarray(rgba)
+        fg_mask = (arr[:, :, 3] > 20) & ((arr[:, :, :3] < 246).any(axis=2))
+        ys, xs = np.where(fg_mask)
+        height, width = arr.shape[:2]
+        if len(ys) < 100:
+            crop = rgba.crop((0, int(height * 0.30), width, height))
+        else:
+            x0 = max(0, int(xs.min()) - 4)
+            x1 = min(width, int(xs.max()) + 5)
+            y0 = int(ys.min())
+            y1 = int(ys.max()) + 1
+            tail_top = min(y1 - 32, y0 + int((y1 - y0) * 0.30))
+            crop = rgba.crop((x0, max(0, tail_top), x1, y1))
+        canvas = Image.new("RGB", crop.size, (255, 255, 255))
+        canvas.paste(crop, mask=crop.getchannel("A"))
+        buffer = io.BytesIO()
+        canvas.save(buffer, format="PNG")
+        return buffer.getvalue()
+    finally:
+        image.close()

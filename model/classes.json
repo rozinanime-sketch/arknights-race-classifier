@@ -22,7 +22,7 @@
     448,
     448
   ],
-  "preprocessing": "EXIF transpose, pad onto white square canvas, bicubic resize to 448x448, BGR float32 [0,255] -> WD14 ConvNeXt (probs + 1024D embedding + 14x14 spatial top/bot/max triggers) -> PyTorch HybridSpatialMarkerMLP (ONNX); logits are blended 0.4*full + 0.6*upper_head_crop",
-  "model_version": "arknights-wd14-pytorch-5.0.0",
+  "preprocessing": "EXIF transpose, pad onto white square canvas, bicubic resize to 448x448, BGR float32 [0,255] -> WD14 ConvNeXt (Full + UpperHead + LowerTail crops; MarkerMax3 across 216 biological triggers + 6144D spatial/tail embedding) -> PyTorch TriViewHybridMarkerMLP (ONNX, logit blend 0.4*full + 0.4*head + 0.2*tail)",
+  "model_version": "arknights-wd14-pytorch-6.0.0",
   "source": "ArknightsGameData avatars & arknights.wiki.gg (1251 train / 143 unseen holdout images, 307 canonical characters, 333 operators)"
 }

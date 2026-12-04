@@ -12,7 +12,12 @@ import numpy as np
 
 from .config import Settings
 from .domain import ClassScore, PredictionResult, TagScore
-from .preprocessing import InvalidImageError, make_upper_head_crop, preprocess_image
+from .preprocessing import (
+    InvalidImageError,
+    make_lower_tail_crop,
+    make_upper_head_crop,
+    preprocess_image,
+)
 
 
 def _encode_varint(value: int) -> bytes:
@@ -117,14 +122,18 @@ class ModelService:
         self._backbone_emb_output: str | None = None
         self._head_session: Any | None = None
         self._head_input_name: str | None = None
+        self._head_marker_input_name: str | None = None
         self._head_vis_input_name: str | None = None
+        self._vis_features: int = 0
         self._head_output_name: str | None = None
         self._tag_indices: np.ndarray | None = None
         self._tag_names: tuple[str, ...] = ()
         self._marker_tags: tuple[str, ...] = ()
         self._marker_wd_indices: np.ndarray | None = None
         self._classes: tuple[str, ...] = ()
+        self._full_blend: float = 1.0
         self._head_blend: float = 0.0
+        self._tail_blend: float = 0.0
         self._input_size: tuple[int, int] = (448, 448)
         self._preprocessing: str = "448x448 centered letterbox pad, BGR float32 [0, 255]"
         self._loaded = False
@@ -203,17 +212,46 @@ class ModelService:
                 f"classes.json has {len(classes)} labels, head ONNX outputs {h_out_shape}"
             )
 
+        marker_tags = meta.get("marker_tags") or []
+        marker_idx = meta.get("marker_wd_indices") or []
+        marker_wd_indices = (
+            np.array([int(i) for i in marker_idx], dtype=np.int64)
+            if marker_tags and len(marker_tags) == len(marker_idx)
+            else None
+        )
+
+        head_marker_input_name: str | None = None
         head_vis_input_name: str | None = None
+        vis_features = 0
         spatial_output: str | None = None
         emb_output: str | None = None
         extra_outputs: list[str] = []
-        if len(h_inputs) >= 2:
-            head_vis_input_name = h_inputs[1].name
-            vis_shape = list(h_inputs[1].shape)
-            expected_vis = int(meta.get("vis_features", 4096))
-            if len(vis_shape) != 2 or vis_shape[1] != expected_vis:
+
+        if len(h_inputs) >= 3:
+            head_marker_input_name = h_inputs[1].name
+            m_shape = list(h_inputs[1].shape)
+            if (
+                marker_wd_indices is None
+                or len(m_shape) != 2
+                or m_shape[1] != len(marker_wd_indices)
+            ):
                 raise ValueError(
-                    f"Head ONNX visual input {vis_shape} does not match {expected_vis}"
+                    f"Head ONNX marker input {m_shape} does not match marker_wd_indices"
+                )
+            head_vis_input_name = h_inputs[2].name
+            vis_slot = h_inputs[2]
+        elif len(h_inputs) == 2:
+            head_vis_input_name = h_inputs[1].name
+            vis_slot = h_inputs[1]
+        else:
+            vis_slot = None
+
+        if vis_slot is not None:
+            vis_shape = list(vis_slot.shape)
+            vis_features = int(meta.get("vis_features", 4096))
+            if len(vis_shape) != 2 or vis_shape[1] != vis_features:
+                raise ValueError(
+                    f"Head ONNX visual input {vis_shape} does not match {vis_features}"
                 )
             spatial_output = str(
                 meta.get("spatial_output_name")
@@ -262,25 +300,34 @@ class ModelService:
         self._backbone_emb_output = emb_output
         self._head_session = head_sess
         self._head_input_name = h_inputs[0].name
+        self._head_marker_input_name = head_marker_input_name
         self._head_vis_input_name = head_vis_input_name
+        self._vis_features = vis_features
         self._head_output_name = h_outputs[0].name
         self._tag_indices = tag_indices
         self._tag_names = tuple(str(t) for t in meta["selected_tags"])
-        marker_tags = meta.get("marker_tags") or []
-        marker_idx = meta.get("marker_wd_indices") or []
-        if marker_tags and len(marker_tags) == len(marker_idx):
+        if marker_wd_indices is not None:
             self._marker_tags = tuple(str(t) for t in marker_tags)
-            self._marker_wd_indices = np.array([int(i) for i in marker_idx], dtype=np.int64)
+            self._marker_wd_indices = marker_wd_indices
         else:
             self._marker_tags = ()
             self._marker_wd_indices = None
         self._classes = tuple(classes)
-        blend_raw = meta.get("head_blend", 0.0)
-        try:
-            blend = float(blend_raw)
-        except (TypeError, ValueError):
-            blend = 0.0
-        self._head_blend = min(max(blend, 0.0), 1.0)
+        view_weights = meta.get("view_weights")
+        if isinstance(view_weights, list) and len(view_weights) == 3:
+            wf, wh, wt = (max(0.0, float(v)) for v in view_weights)
+        else:
+            wh = min(max(float(meta.get("head_blend") or 0.0), 0.0), 1.0)
+            wt = min(max(float(meta.get("tail_blend") or 0.0), 0.0), 1.0)
+            wf = max(0.0, 1.0 - wh - wt)
+        total_w = wf + wh + wt
+        if total_w <= 0.0:
+            wf, wh, wt = 1.0, 0.0, 0.0
+        else:
+            wf, wh, wt = wf / total_w, wh / total_w, wt / total_w
+        self._full_blend = wf
+        self._head_blend = wh
+        self._tail_blend = wt
         self._input_size = (height, width)
         if preprocessing:
             self._preprocessing = preprocessing
@@ -327,22 +374,96 @@ class ModelService:
                     max_pixels=self._settings.max_image_pixels,
                 )
 
+        tail_tensor: np.ndarray | None = None
+        if self._tail_blend > 0.0 or (
+            self._head_vis_input_name is not None and self._vis_features >= 6144
+        ):
+            try:
+                tail_bytes = make_lower_tail_crop(
+                    image_bytes, max_pixels=self._settings.max_image_pixels
+                )
+            except InvalidImageError:
+                tail_bytes = None
+            if tail_bytes is not None:
+                tail_tensor = preprocess_image(
+                    tail_bytes,
+                    target_size=self._input_size,
+                    max_pixels=self._settings.max_image_pixels,
+                )
+
         with self._inference_lock:
             try:
-                full_logits, selected_vec, marker_vec, vis_full = self._head_logits(tensor)
-                if head_tensor is not None:
-                    head_logits, head_selected_vec, head_marker_vec, _ = self._head_logits(
-                        head_tensor, vis_vec=vis_full
+                need_vis = self._head_vis_input_name is not None
+                probs_full, fmap_full, emb_full = self._run_backbone(
+                    tensor, need_spatial=need_vis, need_emb=need_vis
+                )
+                probs_head = (
+                    self._run_backbone(head_tensor, need_spatial=False, need_emb=False)[0]
+                    if head_tensor is not None
+                    else probs_full
+                )
+                if tail_tensor is not None:
+                    need_tail_emb = need_vis and self._vis_features >= 6144
+                    probs_tail, _, emb_tail = self._run_backbone(
+                        tail_tensor, need_spatial=False, need_emb=need_tail_emb
                     )
-                    logits_vec = (
-                        (1.0 - self._head_blend) * full_logits
-                        + self._head_blend * head_logits
-                    )
-                    selected_vec = np.maximum(selected_vec, head_selected_vec)
-                    if marker_vec is not None and head_marker_vec is not None:
-                        marker_vec = np.maximum(marker_vec, head_marker_vec)
                 else:
+                    probs_tail = probs_full
+                    emb_tail = emb_full
+
+                vis_vec = (
+                    self._pool_spatial_features(
+                        fmap_full,
+                        emb_full,
+                        emb_tail=emb_tail,
+                        expected_vis=self._vis_features,
+                    )
+                    if need_vis
+                    else None
+                )
+                probs_max = np.maximum(probs_full, np.maximum(probs_head, probs_tail))
+                selected_vec = probs_max[self._tag_indices].astype(np.float32)
+                marker_vec = (
+                    probs_max[self._marker_wd_indices].astype(np.float32)
+                    if self._marker_wd_indices is not None
+                    else None
+                )
+
+                assert self._tag_indices is not None
+                full_logits = self._run_head(
+                    probs_full[self._tag_indices].astype(np.float32), marker_vec, vis_vec
+                )
+                if head_tensor is None and tail_tensor is None:
                     logits_vec = full_logits
+                else:
+                    logits_vec = self._full_blend * full_logits
+                    w_used = self._full_blend
+                    if self._head_blend > 0.0:
+                        head_logits = (
+                            self._run_head(
+                                probs_head[self._tag_indices].astype(np.float32),
+                                marker_vec,
+                                vis_vec,
+                            )
+                            if head_tensor is not None
+                            else full_logits
+                        )
+                        logits_vec = logits_vec + self._head_blend * head_logits
+                        w_used += self._head_blend
+                    if self._tail_blend > 0.0:
+                        tail_logits = (
+                            self._run_head(
+                                probs_tail[self._tag_indices].astype(np.float32),
+                                marker_vec,
+                                vis_vec,
+                            )
+                            if tail_tensor is not None
+                            else full_logits
+                        )
+                        logits_vec = logits_vec + self._tail_blend * tail_logits
+                        w_used += self._tail_blend
+                    if w_used > 0.0 and abs(w_used - 1.0) > 1e-6:
+                        logits_vec = logits_vec / w_used
                 probabilities = np.asarray(logits_vec, dtype=np.float64).reshape(-1)
             except ModelNotLoadedError:
                 raise
@@ -387,68 +508,87 @@ class ModelService:
             markers=markers,
         )
 
-    def _head_logits(
+    def _run_backbone(
         self,
         tensor: np.ndarray,
         *,
-        vis_vec: np.ndarray | None = None,
-    ) -> tuple[np.ndarray, np.ndarray, np.ndarray | None, np.ndarray | None]:
-        """Run backbone + head for one preprocessed view.
-
-        When the loaded head uses hybrid visual-spatial inputs and ``vis_vec`` is
-        not already supplied, extracts the ConvNeXt penultimate 1024D embedding and
-        14x14 spatial trigger pools in the same backbone pass.
-        """
+        need_spatial: bool,
+        need_emb: bool,
+    ) -> tuple[np.ndarray, np.ndarray | None, np.ndarray | None]:
+        """Run WD14 ConvNeXt on one view and return probs plus optional visual tensors."""
         assert self._backbone_session is not None
         assert self._backbone_input_name is not None
         assert self._backbone_output_name is not None
-        assert self._head_session is not None
-        assert self._head_input_name is not None
-        assert self._head_output_name is not None
-        assert self._tag_indices is not None
 
-        need_vis = self._head_vis_input_name is not None and vis_vec is None
         out_names = [self._backbone_output_name]
-        if need_vis:
+        spatial_idx = -1
+        emb_idx = -1
+        if need_spatial:
             assert self._backbone_spatial_output is not None
+            spatial_idx = len(out_names)
+            out_names.append(self._backbone_spatial_output)
+        if need_emb:
             assert self._backbone_emb_output is not None
-            out_names.extend([self._backbone_spatial_output, self._backbone_emb_output])
+            emb_idx = len(out_names)
+            out_names.append(self._backbone_emb_output)
 
-        b_results = self._backbone_session.run(
+        results = self._backbone_session.run(
             out_names,
             {self._backbone_input_name: tensor[np.newaxis, ...]},
         )
-        probs_all = np.asarray(b_results[0], dtype=np.float32).reshape(-1)
+        probs_all = np.asarray(results[0], dtype=np.float32).reshape(-1)
         if probs_all.min() < 0.0 or probs_all.max() > 1.0:
             probs_all = 1.0 / (1.0 + np.exp(-np.clip(probs_all, -50.0, 50.0)))
+        fmap = results[spatial_idx] if spatial_idx >= 0 else None
+        emb = results[emb_idx] if emb_idx >= 0 else None
+        return probs_all, fmap, emb
 
-        if need_vis:
-            vis_vec = self._pool_spatial_features(b_results[1], b_results[2])
+    def _run_head(
+        self,
+        selected_vec: np.ndarray,
+        marker_vec: np.ndarray | None,
+        vis_vec: np.ndarray | None,
+    ) -> np.ndarray:
+        """Run the PyTorch-exported ONNX head (supports 1-, 2-, and 3-input variants)."""
+        assert self._head_session is not None
+        assert self._head_input_name is not None
+        assert self._head_output_name is not None
 
-        selected_vec = probs_all[self._tag_indices].astype(np.float32)
-        marker_vec = (
-            probs_all[self._marker_wd_indices].astype(np.float32)
-            if self._marker_wd_indices is not None
-            else None
-        )
-        head_feed: dict[str, np.ndarray] = {self._head_input_name: selected_vec[np.newaxis, ...]}
+        feed: dict[str, np.ndarray] = {self._head_input_name: selected_vec[np.newaxis, ...]}
+        if self._head_marker_input_name is not None:
+            assert marker_vec is not None
+            feed[self._head_marker_input_name] = marker_vec[np.newaxis, ...]
         if self._head_vis_input_name is not None:
             assert vis_vec is not None
-            head_feed[self._head_vis_input_name] = vis_vec
+            feed[self._head_vis_input_name] = vis_vec
 
-        logits = self._head_session.run([self._head_output_name], head_feed)[0]
-        return np.asarray(logits, dtype=np.float32).reshape(-1), selected_vec, marker_vec, vis_vec
+        logits = self._head_session.run([self._head_output_name], feed)[0]
+        return np.asarray(logits, dtype=np.float32).reshape(-1)
 
     @staticmethod
-    def _pool_spatial_features(fmap: np.ndarray, emb: np.ndarray) -> np.ndarray:
-        """L2-normalize global embedding + upper/lower/max spatial zones from 14x14 map."""
+    def _pool_spatial_features(
+        fmap: np.ndarray | None,
+        emb: np.ndarray | None,
+        *,
+        emb_tail: np.ndarray | None = None,
+        expected_vis: int = 4096,
+    ) -> np.ndarray:
+        """L2-normalize global, upper, lower, peak, lateral-tail, and tail-crop vectors."""
+        assert fmap is not None and emb is not None
         fm = np.asarray(fmap, dtype=np.float32)[0]
         emb_vec = np.asarray(emb, dtype=np.float32).reshape(-1)
         top_pool = fm[:, :6, 2:12].mean(axis=(1, 2))
         bot_pool = fm[:, 7:, 1:13].mean(axis=(1, 2))
         max_pool = fm.max(axis=(1, 2))
+        vecs: list[np.ndarray] = [emb_vec, top_pool, bot_pool, max_pool]
+        if expected_vis >= 5120:
+            side_bot = np.concatenate([fm[:, 6:, :5], fm[:, 6:, 9:]], axis=2).mean(axis=(1, 2))
+            vecs.append(side_bot)
+        if expected_vis >= 6144:
+            raw_tail = emb_tail if emb_tail is not None else emb
+            vecs.append(np.asarray(raw_tail, dtype=np.float32).reshape(-1))
         parts = []
-        for vec in (emb_vec, top_pool, bot_pool, max_pool):
+        for vec in vecs:
             norm = max(float(np.linalg.norm(vec)), 1e-6)
             parts.append((vec / norm).astype(np.float32))
         return np.concatenate(parts, axis=0)[np.newaxis, ...]
