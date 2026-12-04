@@ -243,7 +243,7 @@ async def metrics(request: Request):
                         "required": ["file"],
                         "properties": {
                             "file": {"type": "string", "format": "binary"},
-                            "top_k": {"type": "integer", "minimum": 1, "maximum": 8, "default": 3},
+                            "top_k": {"type": "integer", "minimum": 1, "maximum": 11, "default": 4},
                         },
                     }
                 },

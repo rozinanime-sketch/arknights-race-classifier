@@ -49,15 +49,30 @@ RACE_META: dict[str, dict[str, str]] = {
         "subraces": "Lupo, Perro, Vulpo",
         "traits": "волчьи / лисьи / собачьи уши, пушистый хвост",
     },
+    "caprinae": {
+        "title": "Caprinae (Козлиные / Овечьи)",
+        "subraces": "Caprinae",
+        "traits": "витые и загнутые рога (goat_horns / sheep_horns), овечьи уши",
+    },
     "cautus": {
         "title": "Cautus (Кроличьи)",
         "subraces": "Cautus (+ Chimera у Амии)",
         "traits": "длинные стоячие или висячие заячьи уши (маркер rabbit_ears)",
     },
+    "elafia": {
+        "title": "Elafia (Оленьи)",
+        "subraces": "Elafia",
+        "traits": "ветвистые оленьи рога (antlers), изящные уши",
+    },
     "feline": {
         "title": "Feline (Кошачьи)",
         "subraces": "Feline",
         "traits": "кошачьи уши, тонкий длинный хвост, кошачий зрачок",
+    },
+    "forte": {
+        "title": "Forte (Бычьи / Буйволы)",
+        "subraces": "Forte",
+        "traits": "крупные бычьи рога (cow_horns), коровьи уши и хвост",
     },
     "kuranta": {
         "title": "Kuranta (Лошадиные)",
@@ -107,7 +122,14 @@ MARKER_LABELS_RU: dict[str, str] = {
     "black_horns": "😈 Чёрные рога",
     "white_horns": "😈 Белые рога",
     "broken_horn": "😈 Сломанный рог",
-    "curled_horns": "😈 Витые рога",
+    "curled_horns": "🐐 Витые рога",
+    "horn_ornament": "🎀 Украшение на рогах",
+    "goat_horns": "🐐 Козьи рога",
+    "sheep_horns": "🐑 Бараньи рога",
+    "cow_horns": "🐂 Бычьи рога",
+    "cow_ears": "🐮 Коровьи уши",
+    "cow_tail": "🐮 Коровий хвост",
+    "antlers": "🦌 Оленьи рога",
     "demon_wings": "🦇 Демон. крылья",
     "bat_wings": "🦇 Крылья летучей мыши",
     "demon_tail": "😈 Демон. хвост",
@@ -409,8 +431,11 @@ class MainWindow(QMainWindow):
         for idx, (title, filename) in enumerate(
             [
                 ("Canine", "arknights_canine.png"),
+                ("Caprinae", "arknights_caprinae.png"),
                 ("Cautus", "arknights_cautus.png"),
+                ("Elafia", "arknights_elafia.png"),
                 ("Feline", "arknights_feline.png"),
+                ("Forte", "arknights_forte.png"),
                 ("Kuranta", "arknights_kuranta.png"),
                 ("Liberi", "arknights_liberi.png"),
                 ("Sankta", "arknights_sankta.png"),
@@ -428,7 +453,7 @@ class MainWindow(QMainWindow):
         topk_row = QHBoxLayout()
         topk_row.addWidget(QLabel("top_k:"))
         self.topk_spin = QSpinBox()
-        self.topk_spin.setRange(1, 8)
+        self.topk_spin.setRange(1, 11)
         self.topk_spin.setValue(4)
         topk_row.addWidget(self.topk_spin)
         topk_row.addStretch(1)
@@ -624,7 +649,7 @@ class MainWindow(QMainWindow):
                 f"Вход: {w_in}×{h_in}×{ch_in}\n"
                 f"Классы ({info['num_classes']}): {cls_str}"
             )
-            num_cls = max(1, int(info.get("num_classes", 8)))
+            num_cls = max(1, int(info.get("num_classes", 11)))
             self.topk_spin.setRange(1, num_cls)
             if self.topk_spin.value() > num_cls:
                 self.topk_spin.setValue(num_cls)
@@ -874,7 +899,6 @@ class MainWindow(QMainWindow):
 
         def _ok(report: dict[str, Any]) -> None:
             ci = report.get("bootstrap_95ci", {}).get("accuracy_95ci", [])
-            base = report.get("baseline_resnet18_imagenet", {})
             lines = [
                 f"Модель: {report.get('model_version')} ({report.get('architecture')})",
                 f"Датасет: {report.get('samples')} изображений, "
@@ -887,8 +911,15 @@ class MainWindow(QMainWindow):
                 else f"5-fold OOF Accuracy: {report['accuracy'] * 100:.2f}%",
                 f"5-fold Macro-F1:     {report['macro_f1'] * 100:.2f}%",
             ]
-            if base:
-                lines.append(f"Baseline ResNet18:   {base['accuracy'] * 100:.2f}%")
+            ablation = report.get("ablation", {})
+            if ablation:
+                lines.append("\nСравнение на 5-fold CV:")
+                for mname, mvals in ablation.items():
+                    if "accuracy" in mvals and "macro_f1" in mvals:
+                        lines.append(
+                            f"  {mname:28s} -> acc={mvals['accuracy']*100:.1f}%, "
+                            f"F1={mvals['macro_f1']*100:.1f}%"
+                        )
             lines.append("\nПо классам:")
             for cls, vals in report.get("per_class", {}).items():
                 lines.append(
@@ -942,6 +973,12 @@ class MainWindow(QMainWindow):
             )
         if pred == "cautus" and marker_map.get("rabbit_ears", 0.0) >= 0.10:
             return "🥕 Зафиксирован маркер rabbit_ears (длинные заячьи уши Cautus)."
+        if pred == "caprinae":
+            return "🐐 Ключевой ориентир Caprinae: витые/козьи рога (goat_horns, sheep_horns)."
+        if pred == "elafia":
+            return "🦌 Ключевой ориентир Elafia: ветвистые оленьи рога (antlers)."
+        if pred == "forte":
+            return "🐂 Ключевой ориентир Forte: мощные бычьи рога (cow_horns) и уши."
         if pred == "sarkaz":
             if max(marker_map.get("bat_wings", 0.0), marker_map.get("fangs", 0.0)) >= 0.15:
                 return (

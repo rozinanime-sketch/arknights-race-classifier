@@ -78,7 +78,8 @@ def test_desktop_window_end_to_end_via_api(settings, tmp_path) -> None:
             if "API онлайн" in win.api_status_label.text():
                 break
         assert "API онлайн" in win.api_status_label.text()
-        assert "Классы (8):" in win.info_label.text()
+        assert "Классы (11):" in win.info_label.text()
+        assert "caprinae" in win.info_label.text()
         assert "sankta" in win.info_label.text()
 
         tokens = api.login("tester", "secret-password")

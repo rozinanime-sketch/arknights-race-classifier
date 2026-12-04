@@ -43,8 +43,11 @@ def test_ui_client_end_to_end_against_api(settings) -> None:
         info = api.info()
         assert info["classes"] == [
             "canine",
+            "caprinae",
             "cautus",
+            "elafia",
             "feline",
+            "forte",
             "kuranta",
             "liberi",
             "sankta",

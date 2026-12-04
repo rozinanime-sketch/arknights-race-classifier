@@ -11,8 +11,20 @@ from app.domain import ClassScore, PredictionResult, TagScore
 from app.model_service import ModelNotLoadedError
 from app.preprocessing import preprocess_image
 
-CLASSES = ["canine", "cautus", "feline", "kuranta", "liberi", "sankta", "sarkaz", "ursus"]
-SCORES = [0.10, 0.04, 0.68, 0.03, 0.07, 0.03, 0.03, 0.02]
+CLASSES = [
+    "canine",
+    "caprinae",
+    "cautus",
+    "elafia",
+    "feline",
+    "forte",
+    "kuranta",
+    "liberi",
+    "sankta",
+    "sarkaz",
+    "ursus",
+]
+SCORES = [0.10, 0.02, 0.02, 0.02, 0.65, 0.02, 0.02, 0.07, 0.03, 0.03, 0.02]
 
 
 class FakeModelService:

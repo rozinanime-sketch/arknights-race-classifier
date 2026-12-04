@@ -51,8 +51,11 @@ def test_real_models_end_to_end(tmp_path) -> None:
         info_body = info.json()
         assert info_body["classes"] == [
             "canine",
+            "caprinae",
             "cautus",
+            "elafia",
             "feline",
+            "forte",
             "kuranta",
             "liberi",
             "sankta",
@@ -72,8 +75,11 @@ def test_real_models_end_to_end(tmp_path) -> None:
 
         for expected, filename, required_marker in [
             ("canine", "arknights_canine.png", None),
+            ("caprinae", "arknights_caprinae.png", None),
             ("cautus", "arknights_cautus.png", "rabbit_ears"),
+            ("elafia", "arknights_elafia.png", None),
             ("feline", "arknights_feline.png", None),
+            ("forte", "arknights_forte.png", None),
             ("kuranta", "arknights_kuranta.png", None),
             ("liberi", "arknights_liberi.png", None),
             ("sankta", "arknights_sankta.png", "halo"),
