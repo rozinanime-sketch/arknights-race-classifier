@@ -175,8 +175,9 @@ def create_app(
         title="Arknights Race Classifier API",
         description=(
             "REST API around a trained PyTorch/ONNX Arknights race classifier "
-            "(11 races: canine, caprinae, cautus, elafia, feline, forte, "
-            "kuranta, liberi, sankta, sarkaz, ursus) "
+            "(17 races: Ægir, Canine, Caprinae, Cautus, Durin, Elafia, Feline, "
+            "Forte, Kuranta, Liberi, Phidia, Sankta, Sarkaz, Savra, Ursus, "
+            "Vouivre, Zalak) "
             "with biological attribute markers. Models are loaded once at startup."
         ),
         version=settings.api_version,

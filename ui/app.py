@@ -99,6 +99,36 @@ RACE_META: dict[str, dict[str, str]] = {
         "subraces": "Ursus",
         "traits": "круглые медвежьи уши (bear_ears / panda_ears)",
     },
+    "vouivre": {
+        "title": "Vouivre (Драконьи / Виверны)",
+        "subraces": "Vouivre",
+        "traits": "драконьи рога (dragon_horns), чешуйчатый хвост, иногда крылья",
+    },
+    "savra": {
+        "title": "Savra (Ящероподобные)",
+        "subraces": "Savra",
+        "traits": "чешуя (scales), ящеричный хвост (lizard_tail), невысокий рост",
+    },
+    "phidia": {
+        "title": "Phidia (Змеиные)",
+        "subraces": "Phidia",
+        "traits": "змеиный хвост (snake_tail), длинное гибкое тело, редкие глаза",
+    },
+    "aegir": {
+        "title": "Ægir (Морские)",
+        "subraces": "Ægir",
+        "traits": "плавники (fins), жабры (gills), акульи или китовые черты",
+    },
+    "durin": {
+        "title": "Durin (Дурины)",
+        "subraces": "Durin",
+        "traits": "миниатюрное телосложение (petite), острые уши, детские пропорции",
+    },
+    "zalak": {
+        "title": "Zalak (Грызуны)",
+        "subraces": "Zalak",
+        "traits": "круглые мышиные уши (mouse_ears), тонкий хвост (mouse_tail)",
+    },
 }
 
 MARKER_LABELS_RU: dict[str, str] = {
@@ -159,6 +189,28 @@ MARKER_LABELS_RU: dict[str, str] = {
     "animal_ear_fluff": "🐾 Пушистые уши",
     "extra_ears": "🐾 Доп. уши",
     "tail": "🐾 Хвост",
+    "dragon_horns": "🐉 Драконьи рога",
+    "dragon_tail": "🐉 Драконьи хвост",
+    "dragon_wings": "🐉 Драконьи крылья",
+    "dragon_girl": "🐉 Признаки Vouivre",
+    "lizard_tail": "🦎 Ящеричный хвост",
+    "scales": "🦎 Чешуя",
+    "snake": "🐍 Змеиные черты",
+    "snake_tail": "🐍 Змеиный хвост",
+    "shark_tail": "🦈 Акулий хвост",
+    "tentacles": "🐙 Щупальца",
+    "fins": "🐟 Плавники",
+    "gills": "🐟 Жабры",
+    "fish": "🐟 Рыбьи черты",
+    "whale": "🐋 Китовые черты",
+    "jellyfish": "🪼 Медузьи черты",
+    "petite": "📏 Миниатюрность",
+    "loli": "📏 Детские пропорции",
+    "child": "📏 Ребёнок",
+    "mouse_ears": "🐭 Мышиные уши",
+    "mouse_tail": "🐭 Мышиный хвост",
+    "squirrel_ears": "🐿 Беличьи уши",
+    "squirrel_tail": "🐿 Беличий хвост",
 }
 
 APP_STYLESHEET = """
@@ -288,6 +340,88 @@ class _ApiWorker(QThread):
             self.succeeded.emit(result)
 
 
+class _BatchEvalWorker(QThread):
+    """Sequentially verify a labeled folder through HTTP POST /predict."""
+
+    progressed = pyqtSignal(int, int, str)
+    completed = pyqtSignal(dict)
+    failed = pyqtSignal(str)
+
+    def __init__(
+        self,
+        client: ArknightsAPIClient,
+        token: str,
+        items: list[tuple[str, Path]],
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._client = client
+        self._token = token
+        self._items = items
+        self._stop_requested = False
+
+    def request_stop(self) -> None:
+        self._stop_requested = True
+
+    def run(self) -> None:
+        right = 0
+        confs_right: list[float] = []
+        confs_wrong: list[float] = []
+        high_80_total = 0
+        high_80_ok = 0
+        per_class: dict[str, list[int]] = {}
+        total = len(self._items)
+        try:
+            for idx, (true_label, path) in enumerate(self._items, start=1):
+                if self._stop_requested:
+                    break
+                res = self._client.predict_image(
+                    self._token,
+                    image_bytes=path.read_bytes(),
+                    filename=path.name,
+                    top_k=3,
+                )
+                pred = str(res["predicted_label"])
+                conf = float(res["confidence"])
+                ok = pred == true_label
+                stats = per_class.setdefault(true_label, [0, 0])
+                stats[1] += 1
+                if ok:
+                    right += 1
+                    stats[0] += 1
+                    confs_right.append(conf)
+                else:
+                    confs_wrong.append(conf)
+                if conf >= 0.80:
+                    high_80_total += 1
+                    if ok:
+                        high_80_ok += 1
+                marker_names = ", ".join(m["tag"] for m in (res.get("markers") or [])[:3])
+                tag = "OK " if ok else "ERR"
+                line = (
+                    f"[{tag}] {true_label:8s}/{path.name:28s} -> "
+                    f"{pred:8s} ({conf * 100:5.1f}%)"
+                    + (f" [{marker_names}]" if marker_names else "")
+                )
+                self.progressed.emit(idx, total, line)
+            done_n = right + len(confs_wrong)
+            self.completed.emit(
+                {
+                    "done": done_n,
+                    "right": right,
+                    "accuracy": right / done_n if done_n else 0.0,
+                    "mean_conf_right": sum(confs_right) / max(len(confs_right), 1),
+                    "mean_conf_wrong": sum(confs_wrong) / max(len(confs_wrong), 1),
+                    "high_80_total": high_80_total,
+                    "high_80_ok": high_80_ok,
+                    "per_class": per_class,
+                    "stopped": self._stop_requested,
+                }
+            )
+        except Exception as exc:  # noqa: BLE001
+            self.failed.emit(format_api_error(exc) if isinstance(exc, APIClientError) else str(exc))
+
+
 class _ImageDropPreview(QLabel):
     """Preview box supporting drag-and-drop of image files."""
 
@@ -345,6 +479,9 @@ class MainWindow(QMainWindow):
             self.refresh_connection()
 
     def closeEvent(self, event) -> None:  # noqa: N802
+        if getattr(self, "_batch_worker", None) is not None and self._batch_worker.isRunning():
+            self._batch_worker.request_stop()
+            self._batch_worker.wait(3000)
         for worker in list(self._workers):
             if worker.isRunning():
                 worker.wait(3000)
@@ -441,6 +578,12 @@ class MainWindow(QMainWindow):
                 ("Sankta", "arknights_sankta.png"),
                 ("Sarkaz", "arknights_sarkaz.png"),
                 ("Ursus", "arknights_ursus.png"),
+                ("Vouivre", "arknights_vouivre.png"),
+                ("Savra", "arknights_savra.png"),
+                ("Phidia", "arknights_phidia.png"),
+                ("Ægir", "arknights_aegir.png"),
+                ("Durin", "arknights_durin.png"),
+                ("Zalak", "arknights_zalak.png"),
             ]
         ):
             btn = QPushButton(title)
@@ -453,7 +596,7 @@ class MainWindow(QMainWindow):
         topk_row = QHBoxLayout()
         topk_row.addWidget(QLabel("top_k:"))
         self.topk_spin = QSpinBox()
-        self.topk_spin.setRange(1, 11)
+        self.topk_spin.setRange(1, 17)
         self.topk_spin.setValue(4)
         topk_row.addWidget(self.topk_spin)
         topk_row.addStretch(1)
@@ -557,6 +700,61 @@ class MainWindow(QMainWindow):
         m_layout.addWidget(self.metrics_text, 1)
         self.tabs.addTab(tab_metrics, "Метрики модели")
 
+        # Tab 3: Batch verification on unseen characters
+        self._batch_worker: _BatchEvalWorker | None = None
+        tab_batch = QWidget()
+        b_layout = QVBoxLayout(tab_batch)
+        b_layout.setContentsMargins(12, 12, 12, 12)
+        b_layout.setSpacing(10)
+
+        b_btns = QHBoxLayout()
+        holdout_dir = EXAMPLES_DIR / "holdout"
+        suffixes = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
+        n_holdout = (
+            sum(
+                1
+                for p in holdout_dir.rglob("*")
+                if p.is_file() and p.suffix.lower() in suffixes
+            )
+            if holdout_dir.is_dir()
+            else 0
+        )
+        self.batch_holdout_btn = QPushButton(
+            f"Проверить {n_holdout} новых персонажей (HTTP /predict)"
+            if n_holdout
+            else "Проверить Holdout (HTTP /predict)"
+        )
+        self.batch_holdout_btn.setEnabled(n_holdout > 0)
+        self.batch_holdout_btn.clicked.connect(lambda: self.start_batch_eval(holdout_dir))
+        self.batch_dir_btn = QPushButton("Выбрать свою папку…")
+        self.batch_dir_btn.clicked.connect(self.on_choose_batch_dir)
+        self.batch_stop_btn = QPushButton("Стоп")
+        self.batch_stop_btn.setEnabled(False)
+        self.batch_stop_btn.clicked.connect(self.on_stop_batch)
+        b_btns.addWidget(self.batch_holdout_btn, 1)
+        b_btns.addWidget(self.batch_dir_btn)
+        b_btns.addWidget(self.batch_stop_btn)
+        b_layout.addLayout(b_btns)
+
+        self.batch_progress = QProgressBar()
+        self.batch_progress.setValue(0)
+        b_layout.addWidget(self.batch_progress)
+
+        self.batch_summary_label = QLabel(
+            "Войдите в систему (JWT) слева и запустите пакетную проверку по HTTP API."
+        )
+        self.batch_summary_label.setWordWrap(True)
+        self.batch_summary_label.setStyleSheet("color: #ffd57e; font-weight: 600;")
+        b_layout.addWidget(self.batch_summary_label)
+
+        self.batch_text = QTextEdit()
+        self.batch_text.setReadOnly(True)
+        b_layout.addWidget(self.batch_text, 1)
+        self.tabs.addTab(
+            tab_batch,
+            f"Проверка на Holdout ({n_holdout} фото)" if n_holdout else "Проверка на Holdout",
+        )
+
     def _run_async(
         self,
         fn: Callable[[], Any],
@@ -649,7 +847,7 @@ class MainWindow(QMainWindow):
                 f"Вход: {w_in}×{h_in}×{ch_in}\n"
                 f"Классы ({info['num_classes']}): {cls_str}"
             )
-            num_cls = max(1, int(info.get("num_classes", 11)))
+            num_cls = max(1, int(info.get("num_classes", 17)))
             self.topk_spin.setRange(1, num_cls)
             if self.topk_spin.value() > num_cls:
                 self.topk_spin.setValue(num_cls)
@@ -922,8 +1120,12 @@ class MainWindow(QMainWindow):
                         )
             lines.append("\nПо классам:")
             for cls, vals in report.get("per_class", {}).items():
+                p_val = vals.get("precision")
+                r_val = vals.get("recall")
+                p_str = f"{p_val:.3f}" if p_val is not None else "—"
+                r_str = f"{r_val:.3f}" if r_val is not None else "—"
                 lines.append(
-                    f"  {cls:8s} -> P={vals['precision']:.3f}, R={vals['recall']:.3f}, "
+                    f"  {cls:8s} -> P={p_str}, R={r_str}, "
                     f"F1={vals['f1']:.3f} (n={vals['support']})"
                 )
             lines.append("\nПо типу кадра:")
@@ -940,6 +1142,21 @@ class MainWindow(QMainWindow):
                         f"  {name:24s} -> ARI={vals['ari']:.4f}, "
                         f"NMI={vals['nmi']:.4f}, Sil={vals['silhouette']:.4f}"
                     )
+            hold = report.get("unseen_holdout", {})
+            if hold:
+                lines.extend(
+                    [
+                        "",
+                        f"Отложенный Holdout ({hold['samples']} фото, "
+                        f"{hold['characters']} новых персонажей):",
+                        f"  Accuracy={hold['accuracy'] * 100:.2f}%, "
+                        f"Macro-F1={hold['macro_f1'] * 100:.2f}%",
+                        f"  Средняя уверенность: верные={hold['mean_conf_correct']*100:.1f}%, "
+                        f"ошибочные={hold['mean_conf_wrong']*100:.1f}%",
+                        f"  При уверенности >= 80% ({hold['high_conf_80_samples']} фото): "
+                        f"точность={hold['high_conf_80_accuracy'] * 100:.1f}%",
+                    ]
+                )
             self.metrics_text.setPlainText("\n".join(lines))
 
         def _err(exc: Exception) -> None:
@@ -947,6 +1164,88 @@ class MainWindow(QMainWindow):
             self.metrics_text.setPlainText(f"Ошибка загрузки метрик: {msg}")
 
         self._run_async(lambda: client.model_metrics(token), on_success=_ok, on_error=_err)
+
+    def on_choose_batch_dir(self) -> None:
+        chosen = QFileDialog.getExistingDirectory(
+            self,
+            "Выберите папку с подпапками рас (например canine/, sankta/...)",
+            str(EXAMPLES_DIR),
+        )
+        if chosen:
+            self.start_batch_eval(Path(chosen))
+
+    def on_stop_batch(self) -> None:
+        if self._batch_worker is not None and self._batch_worker.isRunning():
+            self._batch_worker.request_stop()
+            self.batch_stop_btn.setEnabled(False)
+
+    def start_batch_eval(self, folder: Path) -> None:
+        if not self._access_token:
+            self.batch_summary_label.setText("Сначала войдите в систему (JWT) слева.")
+            return
+        if self._batch_worker is not None and self._batch_worker.isRunning():
+            return
+        suffixes = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
+        items: list[tuple[str, Path]] = []
+        if folder.is_dir():
+            for sub in sorted(folder.iterdir()):
+                if not sub.is_dir():
+                    continue
+                for img_path in sorted(sub.iterdir()):
+                    if img_path.is_file() and img_path.suffix.lower() in suffixes:
+                        items.append((sub.name, img_path))
+        if not items:
+            self.batch_summary_label.setText(
+                f"В папке {folder} не найдены подпапки с изображениями."
+            )
+            return
+
+        client = self._sync_client_url()
+        self.batch_text.clear()
+        self.batch_progress.setRange(0, len(items))
+        self.batch_progress.setValue(0)
+        self.batch_holdout_btn.setEnabled(False)
+        self.batch_dir_btn.setEnabled(False)
+        self.batch_stop_btn.setEnabled(True)
+        self.batch_summary_label.setText(f"Идёт проверка {len(items)} изображений по HTTP API...")
+
+        worker = _BatchEvalWorker(client, self._access_token, items, self)
+        self._batch_worker = worker
+
+        def _on_progress(idx: int, total: int, line: str) -> None:
+            self.batch_progress.setValue(idx)
+            self.batch_text.append(line)
+            self.batch_summary_label.setText(f"Обработано {idx} / {total}...")
+
+        def _on_done(stats: dict[str, Any]) -> None:
+            self.batch_holdout_btn.setEnabled((EXAMPLES_DIR / "holdout").is_dir())
+            self.batch_dir_btn.setEnabled(True)
+            self.batch_stop_btn.setEnabled(False)
+            done_n = stats["done"]
+            h_tot = stats["high_80_total"]
+            h_pct = (stats["high_80_ok"] / h_tot * 100.0) if h_tot else 0.0
+            status = "Остановлено" if stats["stopped"] else "Готово"
+            self.batch_summary_label.setText(
+                f"{status}: {stats['right']}/{done_n} верно "
+                f"({stats['accuracy'] * 100:.1f}%) · увер. верных "
+                f"{stats['mean_conf_right'] * 100:.1f}% vs ошибок "
+                f"{stats['mean_conf_wrong'] * 100:.1f}% · при >=80%: "
+                f"{stats['high_80_ok']}/{h_tot} ({h_pct:.1f}%)"
+            )
+            self.batch_text.append("\nПо классам:")
+            for cls, (ok_c, tot_c) in sorted(stats["per_class"].items()):
+                self.batch_text.append(f"  {cls:9s}: {ok_c}/{tot_c} ({ok_c / tot_c * 100:.1f}%)")
+
+        def _on_err(msg: str) -> None:
+            self.batch_holdout_btn.setEnabled((EXAMPLES_DIR / "holdout").is_dir())
+            self.batch_dir_btn.setEnabled(True)
+            self.batch_stop_btn.setEnabled(False)
+            self.batch_summary_label.setText(f"Ошибка пакетной проверки: {msg}")
+
+        worker.progressed.connect(_on_progress)
+        worker.completed.connect(_on_done)
+        worker.failed.connect(_on_err)
+        worker.start()
 
     @staticmethod
     def _phenotype_hint(pred: str, marker_map: dict[str, float]) -> str:

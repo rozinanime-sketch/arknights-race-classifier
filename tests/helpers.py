@@ -12,19 +12,28 @@ from app.model_service import ModelNotLoadedError
 from app.preprocessing import preprocess_image
 
 CLASSES = [
+    "aegir",
     "canine",
     "caprinae",
     "cautus",
+    "durin",
     "elafia",
     "feline",
     "forte",
     "kuranta",
     "liberi",
+    "phidia",
     "sankta",
     "sarkaz",
+    "savra",
     "ursus",
+    "vouivre",
+    "zalak",
 ]
-SCORES = [0.10, 0.02, 0.02, 0.02, 0.65, 0.02, 0.02, 0.07, 0.03, 0.03, 0.02]
+SCORES = [
+    0.02, 0.10, 0.03, 0.02, 0.02, 0.03, 0.65, 0.02, 0.02,
+    0.07, 0.02, 0.03, 0.03, 0.02, 0.02, 0.02, 0.02,
+]
 
 
 class FakeModelService:

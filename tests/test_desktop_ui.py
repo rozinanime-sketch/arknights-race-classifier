@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from PyQt6.QtWidgets import QApplication
 
 from app.main import create_app
-from tests.helpers import FakeModelService, make_image
+from tests.helpers import CLASSES, FakeModelService, make_image
 from ui.app import MainWindow
 from ui.client import ArknightsAPIClient
 
@@ -78,7 +78,7 @@ def test_desktop_window_end_to_end_via_api(settings, tmp_path) -> None:
             if "API онлайн" in win.api_status_label.text():
                 break
         assert "API онлайн" in win.api_status_label.text()
-        assert "Классы (11):" in win.info_label.text()
+        assert f"Классы ({len(CLASSES)}):" in win.info_label.text()
         assert "caprinae" in win.info_label.text()
         assert "sankta" in win.info_label.text()
 
@@ -102,6 +102,22 @@ def test_desktop_window_end_to_end_via_api(settings, tmp_path) -> None:
         assert "Кошачьи уши" in win.markers_label.text()
         assert "cat_ears" in win.tags_label.text()
         assert "fake-arknights-1.0.0" in win.meta_footer.text()
+
+        # Verify batch evaluation tab sends files over HTTP API
+        batch_dir = tmp_path / "batch"
+        (batch_dir / "feline").mkdir(parents=True)
+        (batch_dir / "feline" / "op1.png").write_bytes(make_image())
+        (batch_dir / "canine").mkdir(parents=True)
+        (batch_dir / "canine" / "op2.png").write_bytes(make_image())
+        win.start_batch_eval(batch_dir)
+        assert win._batch_worker is not None
+        win._batch_worker.wait(5000)
+        for _ in range(50):
+            qt_app.processEvents()
+            if "Готово:" in win.batch_summary_label.text():
+                break
+        assert "1/2 верно" in win.batch_summary_label.text()
+        assert "op1.png" in win.batch_text.toPlainText()
         win.close()
 
 

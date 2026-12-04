@@ -1,22 +1,28 @@
 {
   "classes": [
+    "aegir",
     "canine",
     "caprinae",
     "cautus",
+    "durin",
     "elafia",
     "feline",
     "forte",
     "kuranta",
     "liberi",
+    "phidia",
     "sankta",
     "sarkaz",
-    "ursus"
+    "savra",
+    "ursus",
+    "vouivre",
+    "zalak"
   ],
   "input_size": [
     448,
     448
   ],
-  "preprocessing": "EXIF transpose, pad onto white square canvas, bicubic resize to 448x448, BGR float32 [0,255] -> WD14 ConvNeXt -> sqrt + PyTorch MarkerGuidedRaceMLP (ONNX)",
-  "model_version": "arknights-wd14-pytorch-3.0.0",
-  "source": "Official Arknights avatars & arknights.wiki.gg art/skins (885 images, 269 operators, 245 canonical characters)"
+  "preprocessing": "EXIF transpose, pad onto white square canvas, bicubic resize to 448x448, BGR float32 [0,255] -> WD14 ConvNeXt -> sqrt + PyTorch MarkerGuidedRaceMLP (ONNX); logits are blended 0.4*full_frame + 0.6*upper_head_crop",
+  "model_version": "arknights-wd14-pytorch-4.0.0",
+  "source": "ArknightsGameData avatars & arknights.wiki.gg (1251 train / 143 unseen holdout images, 307 canonical characters, 333 operators)"
 }

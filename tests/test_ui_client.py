@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import create_app
-from tests.helpers import FakeModelService, make_image
+from tests.helpers import CLASSES, FakeModelService, make_image
 from ui.client import APIClientError, ArknightsAPIClient
 
 
@@ -41,19 +41,7 @@ def test_ui_client_end_to_end_against_api(settings) -> None:
         )
         assert api.health()["model_loaded"] is True
         info = api.info()
-        assert info["classes"] == [
-            "canine",
-            "caprinae",
-            "cautus",
-            "elafia",
-            "feline",
-            "forte",
-            "kuranta",
-            "liberi",
-            "sankta",
-            "sarkaz",
-            "ursus",
-        ]
+        assert info["classes"] == CLASSES
         assert info["input_size"] == [448, 448]
 
         tokens = api.login("tester", "secret-password")

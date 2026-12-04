@@ -45,7 +45,7 @@ def test_info_is_open_and_reports_classes_and_input_size(client) -> None:
     body = response.json()
     assert body["model_name"] == "arknights-race-classifier"
     assert body["classes"] == CLASSES
-    assert body["num_classes"] == 11
+    assert body["num_classes"] == len(CLASSES)
     assert body["input_size"] == [448, 448]
     assert body["input_channels"] == 3
     assert body["model_loaded"] is True
@@ -224,7 +224,7 @@ def test_classes_with_token(client, auth_headers) -> None:
     assert response.status_code == 200
     assert response.json() == {
         "classes": CLASSES,
-        "count": 11,
+        "count": len(CLASSES),
         "model_version": "fake-arknights-1.0.0",
     }
 
@@ -298,7 +298,7 @@ def test_predict_raw_image_body(client, auth_headers, image_bytes) -> None:
     assert len(response.json()["top_k"]) == 1
 
 
-@pytest.mark.parametrize("top_k", ["0", "12", "-1", "abc", "1.5", "  "])
+@pytest.mark.parametrize("top_k", ["0", "18", "-1", "abc", "1.5", "  "])
 def test_invalid_top_k_is_422(client, auth_headers, image_bytes, top_k) -> None:
     response = client.post(
         "/predict",
@@ -308,7 +308,7 @@ def test_invalid_top_k_is_422(client, auth_headers, image_bytes, top_k) -> None:
     )
     error = assert_error(response, 422, "invalid_top_k")
     assert error["details"]["min"] == 1
-    assert error["details"]["max"] == 11
+    assert error["details"]["max"] == len(CLASSES)
 
 
 def test_empty_file_is_400(client, auth_headers) -> None:

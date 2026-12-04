@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     # Public metadata
     api_version: str = "1.0.0"
     model_name: str = "arknights-race-classifier"
-    model_version: str = "arknights-wd14-pytorch-1.0.0"
+    model_version: str = "arknights-wd14-pytorch-4.0.0"
 
     # Model artifacts (ONNX backbone + PyTorch-trained ONNX classification head)
     model_path: Path = BASE_DIR / "model" / "race_head.onnx"
@@ -66,7 +66,7 @@ class Settings(BaseSettings):
     # Rate limiting (in-memory by default, optional Redis)
     redis_url: str | None = None
     rate_limit_key_prefix: str = "arknights-api"
-    rate_limit_per_minute: int = Field(default=60, ge=0, le=100_000)
+    rate_limit_per_minute: int = Field(default=240, ge=0, le=100_000)
     auth_rate_limit_per_minute: int = Field(default=10, ge=0, le=100_000)
 
     # Observability

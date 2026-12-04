@@ -84,3 +84,41 @@ def preprocess_image(
         raise InvalidImageError("Image contains invalid pixel values")
 
     return np.ascontiguousarray(array, dtype=np.float32)
+
+#: Minimum side length (px) for an image to be treated as a full artwork/skin
+#: rather than a square avatar icon. Icons are already face crops, so the
+#: upper-head crop is only meaningful for full-size pictures.
+HEAD_CROP_MIN_SIDE = 256
+
+
+def make_upper_head_crop(
+    image_bytes: bytes,
+    *,
+    max_pixels: int = 40_000_000,
+) -> bytes | None:
+    """Return PNG bytes of the upper-head region, or ``None`` for icon-sized input.
+
+    Mirrors the crop used while building the training features: portraits are
+    cropped to 78% of the shorter side (58% for tall full-body art), anchored to
+    the top edge and centered horizontally. Ear/horn/halo cues live there, and
+    the crop measurably raises macro-F1 over the full frame.
+    """
+    image = _open_validated_image(image_bytes, max_pixels=max_pixels)
+    try:
+        if image.getexif().get(274, 1) != 1:
+            image = ImageOps.exif_transpose(image)
+        rgb = image.convert("RGB")
+        width, height = rgb.size
+        if min(width, height) <= HEAD_CROP_MIN_SIDE:
+            return None
+        if height > width * 1.10:
+            crop_side = int(min(width, height * 0.58))
+        else:
+            crop_side = int(min(width, height) * 0.78)
+        left = max(0, (width - crop_side) // 2)
+        cropped = rgb.crop((left, 0, left + crop_side, min(height, crop_side)))
+        buffer = io.BytesIO()
+        cropped.save(buffer, format="PNG")
+        return buffer.getvalue()
+    finally:
+        image.close()

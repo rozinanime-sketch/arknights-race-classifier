@@ -50,17 +50,23 @@ def test_real_models_end_to_end(tmp_path) -> None:
         assert info.status_code == 200
         info_body = info.json()
         assert info_body["classes"] == [
+            "aegir",
             "canine",
             "caprinae",
             "cautus",
+            "durin",
             "elafia",
             "feline",
             "forte",
             "kuranta",
             "liberi",
+            "phidia",
             "sankta",
             "sarkaz",
+            "savra",
             "ursus",
+            "vouivre",
+            "zalak",
         ]
         assert info_body["input_size"] == [448, 448]
         assert info_body["model_loaded"] is True
@@ -74,17 +80,23 @@ def test_real_models_end_to_end(tmp_path) -> None:
         headers = {"Authorization": f"Bearer {tokens['access_token']}"}
 
         for expected, filename, required_marker in [
+            ("aegir", "arknights_aegir.png", None),
             ("canine", "arknights_canine.png", None),
             ("caprinae", "arknights_caprinae.png", None),
             ("cautus", "arknights_cautus.png", "rabbit_ears"),
+            ("durin", "arknights_durin.png", None),
             ("elafia", "arknights_elafia.png", None),
             ("feline", "arknights_feline.png", None),
             ("forte", "arknights_forte.png", None),
             ("kuranta", "arknights_kuranta.png", None),
             ("liberi", "arknights_liberi.png", None),
+            ("phidia", "arknights_phidia.png", None),
             ("sankta", "arknights_sankta.png", "halo"),
             ("sarkaz", "arknights_sarkaz.png", None),
+            ("savra", "arknights_savra.png", None),
             ("ursus", "arknights_ursus.png", None),
+            ("vouivre", "arknights_vouivre.png", None),
+            ("zalak", "arknights_zalak.png", None),
         ]:
             image_response = client.post(
                 "/predict?top_k=4",
@@ -97,14 +109,16 @@ def test_real_models_end_to_end(tmp_path) -> None:
             assert 0.0 <= body["confidence"] <= 1.0
             assert len(body["top_k"]) == 4
             assert body["detected_tags"]
-            assert body["markers"]
             if required_marker is not None:
                 marker_names = [m["tag"] for m in body["markers"]]
                 assert required_marker in marker_names
 
         metrics = client.get("/model/metrics", headers=headers)
         assert metrics.status_code == 200
-        assert metrics.json()["accuracy"] > 0.75
+        metrics_body = metrics.json()
+        assert len(metrics_body["classes"]) == 17
+        assert metrics_body["accuracy"] > 0.65
+        assert metrics_body["unseen_holdout"]["samples"] == 143
 
         prometheus = client.get("/metrics")
         assert prometheus.status_code == 200
