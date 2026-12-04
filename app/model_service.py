@@ -37,6 +37,8 @@ class ModelService:
         self._head_output_name: str | None = None
         self._tag_indices: np.ndarray | None = None
         self._tag_names: tuple[str, ...] = ()
+        self._marker_tags: tuple[str, ...] = ()
+        self._marker_wd_indices: np.ndarray | None = None
         self._classes: tuple[str, ...] = ()
         self._input_size: tuple[int, int] = (448, 448)
         self._preprocessing: str = "448x448 centered letterbox pad, BGR float32 [0, 255]"
@@ -140,6 +142,14 @@ class ModelService:
         self._head_output_name = h_outputs[0].name
         self._tag_indices = tag_indices
         self._tag_names = tuple(str(t) for t in meta["selected_tags"])
+        marker_tags = meta.get("marker_tags") or []
+        marker_idx = meta.get("marker_wd_indices") or []
+        if marker_tags and len(marker_tags) == len(marker_idx):
+            self._marker_tags = tuple(str(t) for t in marker_tags)
+            self._marker_wd_indices = np.array([int(i) for i in marker_idx], dtype=np.int64)
+        else:
+            self._marker_tags = ()
+            self._marker_wd_indices = None
         self._classes = tuple(classes)
         self._input_size = (height, width)
         if preprocessing:
@@ -189,6 +199,11 @@ class ModelService:
                     probs_all = 1.0 / (1.0 + np.exp(-np.clip(probs_all, -50.0, 50.0)))
 
                 selected_vec = probs_all[self._tag_indices].astype(np.float32)
+                marker_vec = (
+                    probs_all[self._marker_wd_indices].astype(np.float32)
+                    if self._marker_wd_indices is not None
+                    else None
+                )
                 logits = self._head_session.run(
                     [self._head_output_name],
                     {self._head_input_name: selected_vec[np.newaxis, ...]},
@@ -220,12 +235,21 @@ class ModelService:
             for i in top_tag_idx
             if float(selected_vec[int(i)]) >= 0.05
         ]
+        markers: list[TagScore] = []
+        if marker_vec is not None and len(self._marker_tags) > 0:
+            marker_order = np.argsort(-marker_vec, kind="stable")[:10]
+            markers = [
+                TagScore(tag=self._marker_tags[int(i)], score=round(float(marker_vec[int(i)]), 4))
+                for i in marker_order
+                if float(marker_vec[int(i)]) >= 0.03
+            ]
 
         return PredictionResult(
             predicted_label=scores[0].label,
             confidence=scores[0].confidence,
             top_k=scores,
             detected_tags=detected_tags,
+            markers=markers,
         )
 
     @staticmethod

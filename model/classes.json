@@ -1,14 +1,19 @@
 {
   "classes": [
     "canine",
+    "cautus",
     "feline",
-    "liberi"
+    "kuranta",
+    "liberi",
+    "sankta",
+    "sarkaz",
+    "ursus"
   ],
   "input_size": [
     448,
     448
   ],
-  "preprocessing": "EXIF transpose, pad onto white square canvas, bicubic resize to 448x448, BGR float32 [0,255] -> WD14 ConvNeXt -> sqrt + PyTorch RaceMLP (ONNX)",
-  "model_version": "arknights-wd14-pytorch-1.0.0",
-  "source": "Official Arknights avatars & arknights.wiki.gg art/skins (482 images, 134 canonical characters)"
+  "preprocessing": "EXIF transpose, pad onto white square canvas, bicubic resize to 448x448, BGR float32 [0,255] -> WD14 ConvNeXt -> sqrt + PyTorch MarkerGuidedRaceMLP (ONNX)",
+  "model_version": "arknights-wd14-pytorch-2.0.0",
+  "source": "Official Arknights avatars & arknights.wiki.gg art/skins (777 images, 235 operators, 212 canonical characters)"
 }

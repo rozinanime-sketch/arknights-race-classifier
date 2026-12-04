@@ -49,7 +49,16 @@ def test_real_models_end_to_end(tmp_path) -> None:
         info = client.get("/info")
         assert info.status_code == 200
         info_body = info.json()
-        assert info_body["classes"] == ["canine", "feline", "liberi"]
+        assert info_body["classes"] == [
+            "canine",
+            "cautus",
+            "feline",
+            "kuranta",
+            "liberi",
+            "sankta",
+            "sarkaz",
+            "ursus",
+        ]
         assert info_body["input_size"] == [448, 448]
         assert info_body["model_loaded"] is True
 
@@ -61,13 +70,18 @@ def test_real_models_end_to_end(tmp_path) -> None:
         tokens = token_response.json()
         headers = {"Authorization": f"Bearer {tokens['access_token']}"}
 
-        for expected, filename in [
-            ("canine", "arknights_canine.png"),
-            ("feline", "arknights_feline.png"),
-            ("liberi", "arknights_liberi.png"),
+        for expected, filename, required_marker in [
+            ("canine", "arknights_canine.png", None),
+            ("cautus", "arknights_cautus.png", "rabbit_ears"),
+            ("feline", "arknights_feline.png", None),
+            ("kuranta", "arknights_kuranta.png", None),
+            ("liberi", "arknights_liberi.png", None),
+            ("sankta", "arknights_sankta.png", "halo"),
+            ("sarkaz", "arknights_sarkaz.png", None),
+            ("ursus", "arknights_ursus.png", None),
         ]:
             image_response = client.post(
-                "/predict?top_k=3",
+                "/predict?top_k=4",
                 headers=headers,
                 files={"file": (filename, (EXAMPLES / filename).read_bytes(), "image/png")},
             )
@@ -75,8 +89,12 @@ def test_real_models_end_to_end(tmp_path) -> None:
             body = image_response.json()
             assert body["predicted_label"] == expected
             assert 0.0 <= body["confidence"] <= 1.0
-            assert len(body["top_k"]) == 3
+            assert len(body["top_k"]) == 4
             assert body["detected_tags"]
+            assert body["markers"]
+            if required_marker is not None:
+                marker_names = [m["tag"] for m in body["markers"]]
+                assert required_marker in marker_names
 
         metrics = client.get("/model/metrics", headers=headers)
         assert metrics.status_code == 200

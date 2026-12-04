@@ -78,7 +78,8 @@ def test_desktop_window_end_to_end_via_api(settings, tmp_path) -> None:
             if "API онлайн" in win.api_status_label.text():
                 break
         assert "API онлайн" in win.api_status_label.text()
-        assert "canine, feline, liberi" in win.info_label.text()
+        assert "Классы (8):" in win.info_label.text()
+        assert "sankta" in win.info_label.text()
 
         tokens = api.login("tester", "secret-password")
         win._access_token = tokens["access_token"]
@@ -97,6 +98,7 @@ def test_desktop_window_end_to_end_via_api(settings, tmp_path) -> None:
 
         assert "Feline" in win.pred_title.text()
         assert len(win._topk_bars) == 3
+        assert "Кошачьи уши" in win.markers_label.text()
         assert "cat_ears" in win.tags_label.text()
         assert "fake-arknights-1.0.0" in win.meta_footer.text()
         win.close()

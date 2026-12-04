@@ -41,7 +41,16 @@ def test_ui_client_end_to_end_against_api(settings) -> None:
         )
         assert api.health()["model_loaded"] is True
         info = api.info()
-        assert info["classes"] == ["canine", "feline", "liberi"]
+        assert info["classes"] == [
+            "canine",
+            "cautus",
+            "feline",
+            "kuranta",
+            "liberi",
+            "sankta",
+            "sarkaz",
+            "ursus",
+        ]
         assert info["input_size"] == [448, 448]
 
         tokens = api.login("tester", "secret-password")
@@ -54,6 +63,7 @@ def test_ui_client_end_to_end_against_api(settings) -> None:
         assert pred["predicted_label"] == "feline"
         assert len(pred["top_k"]) == 3
         assert pred["detected_tags"]
+        assert pred["markers"]
 
         api.logout(tokens["access_token"], tokens["refresh_token"])
         with pytest.raises(APIClientError) as exc_info:

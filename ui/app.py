@@ -18,6 +18,7 @@ from PyQt6.QtWidgets import (
     QFileDialog,
     QFormLayout,
     QFrame,
+    QGridLayout,
     QGroupBox,
     QHBoxLayout,
     QLabel,
@@ -48,16 +49,94 @@ RACE_META: dict[str, dict[str, str]] = {
         "subraces": "Lupo, Perro, Vulpo",
         "traits": "волчьи / лисьи / собачьи уши, пушистый хвост",
     },
+    "cautus": {
+        "title": "Cautus (Кроличьи)",
+        "subraces": "Cautus (+ Chimera у Амии)",
+        "traits": "длинные стоячие или висячие заячьи уши (маркер rabbit_ears)",
+    },
     "feline": {
         "title": "Feline (Кошачьи)",
         "subraces": "Feline",
-        "traits": "кошачьи уши, тонкий хвост, кошачий зрачок",
+        "traits": "кошачьи уши, тонкий длинный хвост, кошачий зрачок",
+    },
+    "kuranta": {
+        "title": "Kuranta (Лошадиные)",
+        "subraces": "Kuranta",
+        "traits": "высокие лошадиные уши (horse_ears), длинный лошадиный хвост",
     },
     "liberi": {
         "title": "Liberi (Птичьи)",
         "subraces": "Liberi",
         "traits": "перья у висков и в волосах, крылья, отсутствие хвоста",
     },
+    "sankta": {
+        "title": "Sankta (Ангелы / Санкта)",
+        "subraces": "Sankta (Латерано)",
+        "traits": "светящийся нимб над головой (halo) и ангельские крылья",
+    },
+    "sarkaz": {
+        "title": "Sarkaz (Сарказ)",
+        "subraces": "Vampire, Banshee, Gargoyle, Cyclops, Djall, Diablo, Wendigo, Lich",
+        "traits": "рога, заострённые уши, демонические крылья и/или хвост",
+    },
+    "ursus": {
+        "title": "Ursus (Медвежьи)",
+        "subraces": "Ursus",
+        "traits": "круглые медвежьи уши (bear_ears / panda_ears)",
+    },
+}
+
+MARKER_LABELS_RU: dict[str, str] = {
+    "halo": "⭕ Нимб",
+    "mechanical_halo": "⭕ Мех. нимб",
+    "star_halo": "⭕ Звёздный нимб",
+    "angel_wings": "🪽 Крылья ангела",
+    "wings": "🪽 Крылья",
+    "feathered_wings": "🪽 Перьевые крылья",
+    "white_wings": "🪽 Белые крылья",
+    "black_wings": "🦇 Чёрные крылья",
+    "mini_wings": "🪽 Мини-крылья",
+    "head_wings": "🪶 Крылышки у головы",
+    "feathers": "🪶 Перья",
+    "bird_ears": "🪶 Перьевые уши",
+    "bird_wings": "🪶 Птичьи крылья",
+    "horns": "😈 Рога",
+    "demon_horns": "😈 Демон. рога",
+    "single_horn": "😈 Одиночный рог",
+    "red_horns": "😈 Красные рога",
+    "black_horns": "😈 Чёрные рога",
+    "white_horns": "😈 Белые рога",
+    "broken_horn": "😈 Сломанный рог",
+    "curled_horns": "😈 Витые рога",
+    "demon_wings": "🦇 Демон. крылья",
+    "bat_wings": "🦇 Крылья летучей мыши",
+    "demon_tail": "😈 Демон. хвост",
+    "pointy_ears": "🧝 Острые уши",
+    "long_pointy_ears": "🧝 Длинные острые уши",
+    "fang": "🩸 Клык",
+    "fangs": "🩸 Клыки",
+    "rabbit_ears": "🥕 Заячьи уши",
+    "floppy_ears": "🐰 Висячие уши",
+    "horse_ears": "🐴 Лошадиные уши",
+    "horse_tail": "🐴 Лошадиный хвост",
+    "horse_girl": "🐴 Признаки Куранта",
+    "bear_ears": "🐻 Медвежьи уши",
+    "panda_ears": "🐼 Уши панды",
+    "cat_ears": "🐱 Кошачьи уши",
+    "cat_tail": "🐱 Кошачий хвост",
+    "tiger_ears": "🐯 Тигриные уши",
+    "lion_ears": "🦁 Львиные уши",
+    "fox_ears": "🦊 Лисьи уши",
+    "fox_tail": "🦊 Лисий хвост",
+    "wolf_ears": "🐺 Волчьи уши",
+    "wolf_tail": "🐺 Волчий хвост",
+    "dog_ears": "🐶 Собачьи уши",
+    "dog_tail": "🐶 Собачий хвост",
+    "multiple_tails": "🦊 Много хвостов",
+    "animal_ears": "🐾 Звериные уши",
+    "animal_ear_fluff": "🐾 Пушистые уши",
+    "extra_ears": "🐾 Доп. уши",
+    "tail": "🐾 Хвост",
 }
 
 APP_STYLESHEET = """
@@ -326,24 +405,31 @@ class MainWindow(QMainWindow):
         ex_label.setStyleSheet("color: #9bb0cf; font-size: 12px;")
         input_layout.addWidget(ex_label)
 
-        ex_row = QHBoxLayout()
-        for title, filename in [
-            ("Canine", "arknights_canine.png"),
-            ("Feline", "arknights_feline.png"),
-            ("Liberi", "arknights_liberi.png"),
-        ]:
+        ex_grid = QGridLayout()
+        for idx, (title, filename) in enumerate(
+            [
+                ("Canine", "arknights_canine.png"),
+                ("Cautus", "arknights_cautus.png"),
+                ("Feline", "arknights_feline.png"),
+                ("Kuranta", "arknights_kuranta.png"),
+                ("Liberi", "arknights_liberi.png"),
+                ("Sankta", "arknights_sankta.png"),
+                ("Sarkaz", "arknights_sarkaz.png"),
+                ("Ursus", "arknights_ursus.png"),
+            ]
+        ):
             btn = QPushButton(title)
             path = EXAMPLES_DIR / filename
             btn.setEnabled(path.is_file())
             btn.clicked.connect(lambda _checked=False, p=path: self.load_image_file(p))
-            ex_row.addWidget(btn)
-        input_layout.addLayout(ex_row)
+            ex_grid.addWidget(btn, idx // 4, idx % 4)
+        input_layout.addLayout(ex_grid)
 
         topk_row = QHBoxLayout()
         topk_row.addWidget(QLabel("top_k:"))
         self.topk_spin = QSpinBox()
-        self.topk_spin.setRange(1, 3)
-        self.topk_spin.setValue(3)
+        self.topk_spin.setRange(1, 8)
+        self.topk_spin.setValue(4)
         topk_row.addWidget(self.topk_spin)
         topk_row.addStretch(1)
         input_layout.addLayout(topk_row)
@@ -402,9 +488,19 @@ class MainWindow(QMainWindow):
         self.topk_container = QVBoxLayout()
         res_layout.addLayout(self.topk_container)
 
+        self.markers_label = QLabel("")
+        self.markers_label.setWordWrap(True)
+        self.markers_label.setStyleSheet("color: #ffd57e; margin-top: 6px; font-weight: 500;")
+        res_layout.addWidget(self.markers_label)
+
+        self.pheno_hint_label = QLabel("")
+        self.pheno_hint_label.setWordWrap(True)
+        self.pheno_hint_label.setStyleSheet("color: #8ee6b4; font-size: 12px;")
+        res_layout.addWidget(self.pheno_hint_label)
+
         self.tags_label = QLabel("")
         self.tags_label.setWordWrap(True)
-        self.tags_label.setStyleSheet("color: #b7c9e2; margin-top: 6px;")
+        self.tags_label.setStyleSheet("color: #b7c9e2; margin-top: 4px;")
         res_layout.addWidget(self.tags_label)
 
         self.meta_footer = QLabel("")
@@ -528,7 +624,7 @@ class MainWindow(QMainWindow):
                 f"Вход: {w_in}×{h_in}×{ch_in}\n"
                 f"Классы ({info['num_classes']}): {cls_str}"
             )
-            num_cls = max(1, int(info.get("num_classes", 3)))
+            num_cls = max(1, int(info.get("num_classes", 8)))
             self.topk_spin.setRange(1, num_cls)
             if self.topk_spin.value() > num_cls:
                 self.topk_spin.setValue(num_cls)
@@ -741,10 +837,25 @@ class MainWindow(QMainWindow):
             self.topk_container.addWidget(row_w)
             self._topk_bars.append((lbl, bar))
 
+        markers = result.get("markers") or []
+        marker_map = {m["tag"]: float(m["score"]) for m in markers}
+        if markers:
+            marker_parts = [
+                f"{MARKER_LABELS_RU.get(m['tag'], m['tag'])} ({m['score'] * 100:.0f}%)"
+                for m in markers[:7]
+            ]
+            self.markers_label.setText("Маркировки признаков: " + " · ".join(marker_parts))
+        else:
+            self.markers_label.setText(
+                "Маркировки признаков: явные морфологические теги не выделены"
+            )
+
+        self.pheno_hint_label.setText(self._phenotype_hint(pred, marker_map))
+
         tags = result.get("detected_tags") or []
         if tags:
             tag_str = ", ".join(f"{t['tag']} ({t['score']:.2f})" for t in tags)
-            self.tags_label.setText(f"Визуальные признаки WD14: {tag_str}")
+            self.tags_label.setText(f"Общие теги WD14: {tag_str}")
         else:
             self.tags_label.setText("")
 
@@ -790,6 +901,14 @@ class MainWindow(QMainWindow):
                     f"  {view:6s} -> accuracy={vals['accuracy']*100:.1f}%, "
                     f"macro_f1={vals['macro_f1']*100:.1f}% (n={vals['samples']})"
                 )
+            cl = report.get("clustering", {})
+            if cl:
+                lines.append("\nКластеризация KMeans (без учителя):")
+                for name, vals in cl.items():
+                    lines.append(
+                        f"  {name:24s} -> ARI={vals['ari']:.4f}, "
+                        f"NMI={vals['nmi']:.4f}, Sil={vals['silhouette']:.4f}"
+                    )
             self.metrics_text.setPlainText("\n".join(lines))
 
         def _err(exc: Exception) -> None:
@@ -797,6 +916,48 @@ class MainWindow(QMainWindow):
             self.metrics_text.setPlainText(f"Ошибка загрузки метрик: {msg}")
 
         self._run_async(lambda: client.model_metrics(token), on_success=_ok, on_error=_err)
+
+    @staticmethod
+    def _phenotype_hint(pred: str, marker_map: dict[str, float]) -> str:
+        halo = max(
+            marker_map.get("halo", 0.0),
+            marker_map.get("mechanical_halo", 0.0),
+            marker_map.get("star_halo", 0.0),
+        )
+        demon_score = max(
+            marker_map.get("horns", 0.0),
+            marker_map.get("demon_horns", 0.0),
+            marker_map.get("demon_wings", 0.0),
+            marker_map.get("demon_tail", 0.0),
+        )
+        if halo >= 0.25 and demon_score >= 0.25:
+            return (
+                "Гибридный паттерн: обнаружены и нимб Санкты, и демонические черты Сарказ "
+                "(похоже на Падшего Санкту / Fallen Sankta, напр. Мостима)."
+            )
+        if pred == "sankta" and halo >= 0.10:
+            return (
+                "⭕ Над головой уверенно зафиксирован нимб — "
+                "главный отличительный маркер Санкты."
+            )
+        if pred == "cautus" and marker_map.get("rabbit_ears", 0.0) >= 0.10:
+            return "🥕 Зафиксирован маркер rabbit_ears (длинные заячьи уши Cautus)."
+        if pred == "sarkaz":
+            if max(marker_map.get("bat_wings", 0.0), marker_map.get("fangs", 0.0)) >= 0.15:
+                return (
+                    "Подвид Сарказ (ориентир): заметны черты Вампира "
+                    "(bat_wings / fangs) из Royal Court."
+                )
+            if marker_map.get("pointy_ears", 0.0) >= 0.25 and demon_score < 0.15:
+                return (
+                    "Подвид Сарказ (ориентир): заострённые уши без крупных рогов "
+                    "(возможны Banshee / кастеры)."
+                )
+            return (
+                "Подвиды Сарказ (Royal Court): Vampire, Banshee, Gargoyle, "
+                "Cyclops, Djall, Diablo, Wendigo, Lich."
+            )
+        return ""
 
 
 def main() -> int:

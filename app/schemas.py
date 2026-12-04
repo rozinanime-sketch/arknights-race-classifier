@@ -69,6 +69,7 @@ class PredictResponse(BaseModel):
     confidence: float = Field(ge=0.0, le=1.0)
     top_k: list[ClassScoreOut]
     detected_tags: list[TagScoreOut] = Field(default_factory=list)
+    markers: list[TagScoreOut] = Field(default_factory=list)
     model_version: str
     inference_backend: str
     elapsed_ms: float = Field(ge=0.0)

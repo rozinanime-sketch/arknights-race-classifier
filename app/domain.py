@@ -23,3 +23,4 @@ class PredictionResult:
     confidence: float
     top_k: list[ClassScore]
     detected_tags: list[TagScore] = field(default_factory=list)
+    markers: list[TagScore] = field(default_factory=list)

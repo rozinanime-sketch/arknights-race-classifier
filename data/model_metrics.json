@@ -1,164 +1,330 @@
 {
-  "model_version": "arknights-wd14-pytorch-1.0.0",
-  "architecture": "WD14 ConvNeXt backbone + PyTorch RaceMLP (128 hidden, GELU, L2)",
+  "model_version": "arknights-wd14-pytorch-2.0.0",
+  "architecture": "WD14 ConvNeXt backbone + PyTorch MarkerGuidedRaceMLP (128 context + 48 biological marker branch)",
   "dataset": "data/arknights_manifest.csv",
-  "samples": 482,
-  "operators": 147,
-  "characters": 134,
+  "samples": 777,
+  "operators": 235,
+  "characters": 212,
   "evaluation": "5-fold StratifiedGroupKFold by canonical character ID (no alter leakage)",
   "classes": [
     "canine",
+    "cautus",
     "feline",
-    "liberi"
+    "kuranta",
+    "liberi",
+    "sankta",
+    "sarkaz",
+    "ursus"
   ],
   "class_counts": {
     "canine": 173,
+    "cautus": 51,
     "feline": 173,
-    "liberi": 136
+    "kuranta": 55,
+    "liberi": 136,
+    "sankta": 45,
+    "sarkaz": 102,
+    "ursus": 42
   },
-  "accuracy": 0.792531,
-  "macro_f1": 0.800475,
+  "accuracy": 0.785071,
+  "macro_f1": 0.803144,
   "bootstrap_95ci": {
     "accuracy_95ci": [
-      0.7356,
-      0.8436
+      0.743,
+      0.8236
     ],
     "macro_f1_95ci": [
-      0.7457,
-      0.847
+      0.7566,
+      0.8376
     ]
   },
   "baseline_resnet18_imagenet": {
-    "accuracy": 0.40249,
-    "macro_f1": 0.402456
+    "accuracy": 0.2124,
+    "macro_f1": 0.1863
   },
+  "ablation": {
+    "logistic_regression": {
+      "accuracy": 0.7722,
+      "macro_f1": 0.7784
+    },
+    "plain_race_mlp": {
+      "accuracy": 0.7735,
+      "macro_f1": 0.7797
+    },
+    "marker_guided_race_mlp": {
+      "accuracy": 0.7851,
+      "macro_f1": 0.8031
+    }
+  },
+  "clustering": {
+    "FullWD14_PCA32": {
+      "ari": 0.0015,
+      "nmi": 0.024,
+      "silhouette": 0.0892
+    },
+    "MorphologicalMarkers50D": {
+      "ari": 0.3897,
+      "nmi": 0.5426,
+      "silhouette": 0.2609
+    }
+  },
+  "sankta_halo_analysis": [
+    {
+      "halo_threshold": 0.1,
+      "sankta_tp": 40,
+      "sankta_total": 45,
+      "recall": 0.8889,
+      "false_positives": 2
+    },
+    {
+      "halo_threshold": 0.25,
+      "sankta_tp": 38,
+      "sankta_total": 45,
+      "recall": 0.8444,
+      "false_positives": 2
+    },
+    {
+      "halo_threshold": 0.4,
+      "sankta_tp": 33,
+      "sankta_total": 45,
+      "recall": 0.7333,
+      "false_positives": 2
+    }
+  ],
+  "marker_tags_count": 50,
   "folds": [
     {
       "fold": 1,
-      "features": 1024,
-      "val_samples": 97,
-      "accuracy": 0.8247,
-      "macro_f1": 0.8223
+      "features": 1354,
+      "val_samples": 153,
+      "accuracy": 0.7843,
+      "macro_f1": 0.8151
     },
     {
       "fold": 2,
-      "features": 1041,
-      "val_samples": 96,
-      "accuracy": 0.7396,
-      "macro_f1": 0.7412
+      "features": 1355,
+      "val_samples": 156,
+      "accuracy": 0.8013,
+      "macro_f1": 0.8028
     },
     {
       "fold": 3,
-      "features": 1029,
-      "val_samples": 97,
-      "accuracy": 0.7732,
-      "macro_f1": 0.7787
+      "features": 1373,
+      "val_samples": 156,
+      "accuracy": 0.8333,
+      "macro_f1": 0.8404
     },
     {
       "fold": 4,
-      "features": 1035,
-      "val_samples": 96,
-      "accuracy": 0.8333,
-      "macro_f1": 0.838
+      "features": 1360,
+      "val_samples": 154,
+      "accuracy": 0.7597,
+      "macro_f1": 0.7678
     },
     {
       "fold": 5,
-      "features": 1025,
-      "val_samples": 96,
-      "accuracy": 0.7917,
-      "macro_f1": 0.7986
+      "features": 1378,
+      "val_samples": 158,
+      "accuracy": 0.7468,
+      "macro_f1": 0.777
     }
   ],
   "per_class": {
     "canine": {
-      "precision": 0.7234,
-      "recall": 0.7861,
-      "f1": 0.7535,
+      "precision": 0.7219,
+      "recall": 0.7052,
+      "f1": 0.7135,
       "support": 173
+    },
+    "cautus": {
+      "precision": 0.8571,
+      "recall": 0.8235,
+      "f1": 0.84,
+      "support": 51
     },
     "feline": {
-      "precision": 0.7758,
-      "recall": 0.7399,
-      "f1": 0.7574,
+      "precision": 0.7443,
+      "recall": 0.7572,
+      "f1": 0.7507,
       "support": 173
     },
+    "kuranta": {
+      "precision": 0.7255,
+      "recall": 0.6727,
+      "f1": 0.6981,
+      "support": 55
+    },
     "liberi": {
-      "precision": 0.9147,
-      "recall": 0.8676,
-      "f1": 0.8906,
+      "precision": 0.8043,
+      "recall": 0.8162,
+      "f1": 0.8102,
       "support": 136
+    },
+    "sankta": {
+      "precision": 0.9111,
+      "recall": 0.9111,
+      "f1": 0.9111,
+      "support": 45
+    },
+    "sarkaz": {
+      "precision": 0.8246,
+      "recall": 0.9216,
+      "f1": 0.8704,
+      "support": 102
+    },
+    "ursus": {
+      "precision": 0.9143,
+      "recall": 0.7619,
+      "f1": 0.8312,
+      "support": 42
     }
   },
   "per_view": {
     "icon": {
-      "samples": 147,
-      "accuracy": 0.8027,
-      "macro_f1": 0.8086
+      "samples": 234,
+      "accuracy": 0.7991,
+      "macro_f1": 0.8088
     },
     "art": {
-      "samples": 147,
-      "accuracy": 0.8503,
-      "macro_f1": 0.8564
+      "samples": 235,
+      "accuracy": 0.8426,
+      "macro_f1": 0.8657
     },
     "skin": {
-      "samples": 188,
-      "accuracy": 0.7394,
-      "macro_f1": 0.7504
+      "samples": 308,
+      "accuracy": 0.7305,
+      "macro_f1": 0.7481
     }
   },
   "abstain_curve": [
     {
       "threshold": 0.0,
       "coverage": 1.0,
-      "samples": 482,
-      "accuracy_on_covered": 0.7925
+      "samples": 777,
+      "accuracy_on_covered": 0.7851
+    },
+    {
+      "threshold": 0.4,
+      "coverage": 0.9678,
+      "samples": 752,
+      "accuracy_on_covered": 0.8019
     },
     {
       "threshold": 0.5,
-      "coverage": 0.8734,
-      "samples": 421,
-      "accuracy_on_covered": 0.8337
+      "coverage": 0.9022,
+      "samples": 701,
+      "accuracy_on_covered": 0.8245
     },
     {
       "threshold": 0.6,
-      "coverage": 0.7116,
-      "samples": 343,
-      "accuracy_on_covered": 0.898
+      "coverage": 0.8468,
+      "samples": 658,
+      "accuracy_on_covered": 0.8495
     },
     {
       "threshold": 0.7,
-      "coverage": 0.5705,
-      "samples": 275,
-      "accuracy_on_covered": 0.9273
+      "coverage": 0.7709,
+      "samples": 599,
+      "accuracy_on_covered": 0.8815
     },
     {
       "threshold": 0.8,
-      "coverage": 0.3983,
-      "samples": 192,
-      "accuracy_on_covered": 0.9583
+      "coverage": 0.6873,
+      "samples": 534,
+      "accuracy_on_covered": 0.9082
     }
   ],
   "confusion_matrix": {
     "labels": [
       "canine",
+      "cautus",
       "feline",
-      "liberi"
+      "kuranta",
+      "liberi",
+      "sankta",
+      "sarkaz",
+      "ursus"
     ],
     "matrix": [
       [
-        136,
-        31,
-        6
+        122,
+        1,
+        35,
+        3,
+        5,
+        2,
+        5,
+        0
       ],
       [
-        40,
-        128,
-        5
+        2,
+        42,
+        1,
+        3,
+        2,
+        0,
+        1,
+        0
       ],
       [
-        12,
+        26,
+        2,
+        131,
+        4,
         6,
-        118
+        0,
+        2,
+        2
+      ],
+      [
+        7,
+        2,
+        5,
+        37,
+        2,
+        0,
+        2,
+        0
+      ],
+      [
+        9,
+        1,
+        1,
+        2,
+        111,
+        1,
+        10,
+        1
+      ],
+      [
+        0,
+        1,
+        1,
+        0,
+        2,
+        41,
+        0,
+        0
+      ],
+      [
+        2,
+        0,
+        2,
+        0,
+        4,
+        0,
+        94,
+        0
+      ],
+      [
+        1,
+        0,
+        0,
+        2,
+        6,
+        1,
+        0,
+        32
       ]
     ]
   }

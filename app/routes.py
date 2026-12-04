@@ -243,7 +243,7 @@ async def metrics(request: Request):
                         "required": ["file"],
                         "properties": {
                             "file": {"type": "string", "format": "binary"},
-                            "top_k": {"type": "integer", "minimum": 1, "maximum": 3, "default": 3},
+                            "top_k": {"type": "integer", "minimum": 1, "maximum": 8, "default": 3},
                         },
                     }
                 },
@@ -312,6 +312,10 @@ async def predict(
         detected_tags=[
             TagScoreOut(tag=item.tag, score=item.score)
             for item in getattr(result, "detected_tags", [])
+        ],
+        markers=[
+            TagScoreOut(tag=item.tag, score=item.score)
+            for item in getattr(result, "markers", [])
         ],
         model_version=service.model_version,
         inference_backend=service.backend,

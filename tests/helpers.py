@@ -11,8 +11,8 @@ from app.domain import ClassScore, PredictionResult, TagScore
 from app.model_service import ModelNotLoadedError
 from app.preprocessing import preprocess_image
 
-CLASSES = ["canine", "feline", "liberi"]
-SCORES = [0.20, 0.65, 0.15]
+CLASSES = ["canine", "cautus", "feline", "kuranta", "liberi", "sankta", "sarkaz", "ursus"]
+SCORES = [0.10, 0.04, 0.68, 0.03, 0.07, 0.03, 0.03, 0.02]
 
 
 class FakeModelService:
@@ -60,6 +60,10 @@ class FakeModelService:
             detected_tags=[
                 TagScore(tag="cat_ears", score=0.92),
                 TagScore(tag="tail", score=0.71),
+            ],
+            markers=[
+                TagScore(tag="cat_ears", score=0.92),
+                TagScore(tag="cat_tail", score=0.71),
             ],
         )
 

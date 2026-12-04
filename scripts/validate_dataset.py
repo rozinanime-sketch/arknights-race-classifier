@@ -46,13 +46,13 @@ from sklearn.model_selection import GroupShuffleSplit, StratifiedGroupKFold
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
 DEFAULT_CLASSES = {
     "canine",
+    "cautus",
     "feline",
-    "liberi",
-    "sarkaz",
     "kuranta",
-    "aegir",
-    "ursus",
+    "liberi",
     "sankta",
+    "sarkaz",
+    "ursus",
 }
 
 
