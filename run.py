@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Единая точка входа: создаёт venv, ставит зависимости и запускает API или UI.
+"""Единая точка входа: создаёт venv, ставит зависимости и запускает продукт.
 
 Использование:
-    python run.py               # запуск FastAPI-сервера
-    python run.py --ui          # запуск desktop-приложения PyQt6
-    python run.py --dev         # API с hot-reload
-    python run.py --install     # установить зависимости
-    python run.py --test        # запустить тесты
+    python run.py               # запуск всего вместе: HTTP API + PyQt6 Desktop
+    python run.py --api         # только HTTP API-сервер
+    python run.py --ui          # только Desktop-приложение PyQt6
+    python run.py --dev         # только API с hot-reload
+    python run.py --install     # установить зависимости и выйти
+    python run.py --test        # запустить тесты и выйти
     python run.py --smoke       # проверить работающий сервер (логин + /info + /predict)
 """
 
@@ -17,11 +18,13 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 VENV_DIR = ROOT / ".venv"
 REQUIREMENTS = ROOT / "requirements.txt"
+REQUIREMENTS_UI = ROOT / "requirements-ui.txt"
 REQUIREMENTS_DEV = ROOT / "requirements-dev.txt"
 ENV_EXAMPLE = ROOT / ".env.example"
 ENV_FILE = ROOT / ".env"
@@ -135,22 +138,31 @@ def _check_env() -> None:
         warn("AUTH_PASSWORD используется учебный по умолчанию")
 
 
-def _install(dev: bool = False) -> None:
-    req = REQUIREMENTS_DEV if dev else REQUIREMENTS
-    head(f"Установка зависимостей ({req.name})")
+def _install(*, dev: bool = False, with_ui: bool = True) -> None:
+    if dev:
+        files = [REQUIREMENTS_DEV]
+    elif with_ui:
+        files = [REQUIREMENTS, REQUIREMENTS_UI]
+    else:
+        files = [REQUIREMENTS]
+    names = ", ".join(p.name for p in files)
+    head(f"Установка зависимостей ({names})")
     subprocess.run(
         [_python(), "-m", "pip", "install", "--upgrade", "pip"],
         check=False,
         capture_output=True,
     )
-    result = _run([_python(), "-m", "pip", "install", "-r", str(req)], check=False)
+    cmd = [_python(), "-m", "pip", "install"]
+    for req in files:
+        cmd.extend(["-r", str(req)])
+    result = _run(cmd, check=False)
     if result.returncode != 0:
         err("pip install завершился с ошибкой.")
         sys.exit(result.returncode)
     ok("Зависимости установлены")
 
 
-def _check_imports() -> bool:
+def _check_imports(*, include_ui: bool = True) -> bool:
     head("Проверка импортов")
     packages = {
         "fastapi": "fastapi",
@@ -161,7 +173,10 @@ def _check_imports() -> bool:
         "onnxruntime": "onnxruntime",
         "aiosqlite": "aiosqlite",
         "argon2": "argon2-cffi",
+        "httpx": "httpx",
     }
+    if include_ui:
+        packages["PyQt6"] = "PyQt6"
     missing = []
     for module, pkg in packages.items():
         try:
@@ -175,11 +190,13 @@ def _check_imports() -> bool:
 
 def _run_tests() -> None:
     head("Запуск тестов")
-    result = _run([_python(), "-m", "pytest", "-ra", "--tb=short"], cwd=ROOT, check=False)
+    env = os.environ.copy()
+    env.setdefault("QT_QPA_PLATFORM", "offscreen")
+    result = _run([_python(), "-m", "pytest", "-ra", "--tb=short"], cwd=ROOT, env=env, check=False)
     sys.exit(result.returncode)
 
 
-def _is_server_up(url: str = "http://127.0.0.1:8000/health") -> bool:
+def _is_server_up(url: str = "http://127.0.0.1:8000/ready") -> bool:
     import urllib.request
 
     try:
@@ -189,9 +206,19 @@ def _is_server_up(url: str = "http://127.0.0.1:8000/health") -> bool:
         return False
 
 
-def _run_smoke() -> None:
-    import time
+def _stop_proc(proc: subprocess.Popen | None) -> None:
+    if proc is None:
+        return
+    if proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
 
+
+def _run_smoke() -> None:
     head("Проверка сервера (smoke test)")
     username = "student"
     password = "change-me"
@@ -203,7 +230,7 @@ def _run_smoke() -> None:
                 password = line.split("=", 1)[1].strip()
 
     server_proc: subprocess.Popen | None = None
-    if not _is_server_up():
+    if not _is_server_up("http://127.0.0.1:8000/health"):
         warn("Сервер не запущен — поднимаю временно на время проверки...")
         server_proc = subprocess.Popen(
             [_python(), "-m", "app"],
@@ -212,14 +239,14 @@ def _run_smoke() -> None:
             stderr=subprocess.DEVNULL,
         )
         for _ in range(30):
-            if _is_server_up():
+            if _is_server_up("http://127.0.0.1:8000/health"):
                 break
             if server_proc.poll() is not None:
                 err("Не удалось запустить временный сервер")
                 sys.exit(1)
             time.sleep(0.5)
         else:
-            server_proc.terminate()
+            _stop_proc(server_proc)
             err("Сервер не ответил за 15 секунд")
             sys.exit(1)
         ok("Временный сервер готов")
@@ -239,11 +266,7 @@ def _run_smoke() -> None:
         )
     finally:
         if server_proc is not None:
-            server_proc.terminate()
-            try:
-                server_proc.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                server_proc.kill()
+            _stop_proc(server_proc)
             ok("Временный сервер остановлен")
 
     sys.exit(result.returncode)
@@ -289,15 +312,58 @@ def _start_ui() -> None:
     sys.exit(result.returncode)
 
 
+def _start_all() -> None:
+    """Start the FastAPI backend in background and open the PyQt6 desktop window."""
+    head("Запуск API + PyQt6 Desktop (одним файлом)")
+    server_proc: subprocess.Popen | None = None
+
+    if _is_server_up("http://127.0.0.1:8000/health"):
+        ok("API уже запущен на http://127.0.0.1:8000 — подключаю Desktop-окно")
+    else:
+        info("Запуск FastAPI в фоне (http://127.0.0.1:8000)...")
+        server_proc = subprocess.Popen(
+            [_python(), "-m", "app"],
+            cwd=ROOT,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        for _ in range(40):
+            if _is_server_up("http://127.0.0.1:8000/ready"):
+                break
+            if server_proc.poll() is not None:
+                err("API-сервер завершился с ошибкой при старте")
+                sys.exit(1)
+            time.sleep(0.5)
+        else:
+            _stop_proc(server_proc)
+            err("API-сервер не стал готов за 20 секунд")
+            sys.exit(1)
+        ok("API готов (http://127.0.0.1:8000 · Swagger: /docs)")
+
+    try:
+        info("Открываю окно PyQt6...")
+        ui_result = subprocess.run([_python(), str(ROOT / "ui" / "app.py")], cwd=ROOT, check=False)
+        exit_code = ui_result.returncode
+    except KeyboardInterrupt:
+        exit_code = 0
+    finally:
+        if server_proc is not None:
+            _stop_proc(server_proc)
+            ok("Фоновый API-сервер остановлен")
+
+    sys.exit(exit_code)
+
+
 def main() -> None:
     _bootstrap_venv()
 
     parser = argparse.ArgumentParser(
-        description="Запуск Arknights Race Classifier API и UI",
+        description="Единый запуск Arknights Race Classifier (API + Desktop PyQt6)",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("--dev", action="store_true", help="API с hot-reload")
-    parser.add_argument("--ui", action="store_true", help="запустить PyQt6 desktop-приложение")
+    parser.add_argument("--api", action="store_true", help="запустить только HTTP API")
+    parser.add_argument("--dev", action="store_true", help="только API с hot-reload")
+    parser.add_argument("--ui", action="store_true", help="запустить только PyQt6 desktop")
     parser.add_argument("--install", action="store_true", help="установить зависимости и выйти")
     parser.add_argument("--test", action="store_true", help="запустить тесты и выйти")
     parser.add_argument("--smoke", action="store_true", help="smoke-тест API")
@@ -316,7 +382,7 @@ def main() -> None:
         sys.exit(0)
 
     if args.test:
-        if not _check_imports():
+        if not _check_imports(include_ui=True):
             _install(dev=True)
         _run_tests()
 
@@ -324,15 +390,21 @@ def main() -> None:
         _run_smoke()
 
     if args.ui:
+        if not args.skip_checks and not _check_imports(include_ui=True):
+            _install(with_ui=True)
         _start_ui()
 
+    need_ui = not (args.api or args.dev)
     if not args.skip_checks:
         _check_env()
-        if not _check_imports():
-            _install()
+        if not _check_imports(include_ui=need_ui):
+            _install(with_ui=need_ui)
         _check_model_files()
 
-    _start_server(dev=args.dev)
+    if args.api or args.dev:
+        _start_server(dev=args.dev)
+    else:
+        _start_all()
 
 
 if __name__ == "__main__":

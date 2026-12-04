@@ -1,9 +1,12 @@
-.PHONY: install run ui dev test integration lint format smoke users-list
+.PHONY: install run api ui dev test integration lint format smoke users-list
 
 install:
 	python -m pip install -r requirements-dev.txt
 
 run:
+	python run.py
+
+api:
 	python -m app
 
 ui:

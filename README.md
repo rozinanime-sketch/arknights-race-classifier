@@ -88,7 +88,7 @@ model-api/
 
 ## Быстрый старт
 
-### Вариант 1: Локальный запуск (API + Desktop PyQt6)
+### Вариант 1: Локальный запуск одной командой (API + Desktop PyQt6)
 
 ```bash
 python3.12 -m venv .venv
@@ -96,12 +96,11 @@ source .venv/bin/activate
 pip install -r requirements-dev.txt
 cp .env.example .env
 
-# Терминал 1: HTTP API (FastAPI)
+# Поднимает HTTP API в фоне, открывает окно PyQt6 и корректно гасит сервер при закрытии окна:
 python run.py
-
-# Терминал 2: Desktop-приложение (PyQt6)
-python run.py --ui
 ```
+
+При необходимости компоненты можно запустить раздельно (`python run.py --api` и `python run.py --ui`).
 
 ### Вариант 2: API в Docker Compose + Desktop-приложение на хосте
 
