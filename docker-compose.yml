@@ -1,0 +1,26 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      network: host
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      AUTH_DB_PATH: /app/runtime/auth.db
+      MODEL_PATH: /app/model/race_head.onnx
+      BACKBONE_MODEL_PATH: /app/model/wd14_model.onnx
+      HEAD_META_PATH: /app/model/race_head_meta.json
+      CLASSES_PATH: /app/model/classes.json
+      MODEL_METRICS_PATH: /app/data/model_metrics.json
+    volumes:
+      - ./model:/app/model:ro
+      - ./data/model_metrics.json:/app/data/model_metrics.json:ro
+      - api-runtime:/app/runtime
+    restart: unless-stopped
+
+volumes:
+  api-runtime:

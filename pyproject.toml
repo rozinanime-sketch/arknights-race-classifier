@@ -1,0 +1,17 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+markers = [
+  "integration: loads TensorFlow and the real Keras model (set RUN_MODEL_INTEGRATION=1)",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+exclude = [".test-deps", ".onnx-deps", ".venv", "venv", "model"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = [
+  "B008", # FastAPI dependencies are intentionally declared in defaults
+]

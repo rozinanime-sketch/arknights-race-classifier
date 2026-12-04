@@ -1,0 +1,165 @@
+{
+  "model_version": "arknights-wd14-pytorch-1.0.0",
+  "architecture": "WD14 ConvNeXt backbone + PyTorch RaceMLP (128 hidden, GELU, L2)",
+  "dataset": "data/arknights_manifest.csv",
+  "samples": 482,
+  "operators": 147,
+  "characters": 134,
+  "evaluation": "5-fold StratifiedGroupKFold by canonical character ID (no alter leakage)",
+  "classes": [
+    "canine",
+    "feline",
+    "liberi"
+  ],
+  "class_counts": {
+    "canine": 173,
+    "feline": 173,
+    "liberi": 136
+  },
+  "accuracy": 0.792531,
+  "macro_f1": 0.800475,
+  "bootstrap_95ci": {
+    "accuracy_95ci": [
+      0.7356,
+      0.8436
+    ],
+    "macro_f1_95ci": [
+      0.7457,
+      0.847
+    ]
+  },
+  "baseline_resnet18_imagenet": {
+    "accuracy": 0.40249,
+    "macro_f1": 0.402456
+  },
+  "folds": [
+    {
+      "fold": 1,
+      "features": 1024,
+      "val_samples": 97,
+      "accuracy": 0.8247,
+      "macro_f1": 0.8223
+    },
+    {
+      "fold": 2,
+      "features": 1041,
+      "val_samples": 96,
+      "accuracy": 0.7396,
+      "macro_f1": 0.7412
+    },
+    {
+      "fold": 3,
+      "features": 1029,
+      "val_samples": 97,
+      "accuracy": 0.7732,
+      "macro_f1": 0.7787
+    },
+    {
+      "fold": 4,
+      "features": 1035,
+      "val_samples": 96,
+      "accuracy": 0.8333,
+      "macro_f1": 0.838
+    },
+    {
+      "fold": 5,
+      "features": 1025,
+      "val_samples": 96,
+      "accuracy": 0.7917,
+      "macro_f1": 0.7986
+    }
+  ],
+  "per_class": {
+    "canine": {
+      "precision": 0.7234,
+      "recall": 0.7861,
+      "f1": 0.7535,
+      "support": 173
+    },
+    "feline": {
+      "precision": 0.7758,
+      "recall": 0.7399,
+      "f1": 0.7574,
+      "support": 173
+    },
+    "liberi": {
+      "precision": 0.9147,
+      "recall": 0.8676,
+      "f1": 0.8906,
+      "support": 136
+    }
+  },
+  "per_view": {
+    "icon": {
+      "samples": 147,
+      "accuracy": 0.8027,
+      "macro_f1": 0.8086
+    },
+    "art": {
+      "samples": 147,
+      "accuracy": 0.8503,
+      "macro_f1": 0.8564
+    },
+    "skin": {
+      "samples": 188,
+      "accuracy": 0.7394,
+      "macro_f1": 0.7504
+    }
+  },
+  "abstain_curve": [
+    {
+      "threshold": 0.0,
+      "coverage": 1.0,
+      "samples": 482,
+      "accuracy_on_covered": 0.7925
+    },
+    {
+      "threshold": 0.5,
+      "coverage": 0.8734,
+      "samples": 421,
+      "accuracy_on_covered": 0.8337
+    },
+    {
+      "threshold": 0.6,
+      "coverage": 0.7116,
+      "samples": 343,
+      "accuracy_on_covered": 0.898
+    },
+    {
+      "threshold": 0.7,
+      "coverage": 0.5705,
+      "samples": 275,
+      "accuracy_on_covered": 0.9273
+    },
+    {
+      "threshold": 0.8,
+      "coverage": 0.3983,
+      "samples": 192,
+      "accuracy_on_covered": 0.9583
+    }
+  ],
+  "confusion_matrix": {
+    "labels": [
+      "canine",
+      "feline",
+      "liberi"
+    ],
+    "matrix": [
+      [
+        136,
+        31,
+        6
+      ],
+      [
+        40,
+        128,
+        5
+      ],
+      [
+        12,
+        6,
+        118
+      ]
+    ]
+  }
+}

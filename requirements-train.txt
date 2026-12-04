@@ -1,0 +1,11 @@
+torch>=2.5
+torchvision>=0.20
+onnx>=1.17
+onnxscript>=0.2
+onnxruntime>=1.20,<2.0
+scikit-learn>=1.6,<2.0
+pandas>=2.2
+matplotlib>=3.9
+seaborn>=0.13
+jupyter>=1.1
+Pillow>=10.4,<14.0

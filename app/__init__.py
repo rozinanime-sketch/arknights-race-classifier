@@ -1,0 +1,1 @@
+"""Arknights Race Classifier API."""
