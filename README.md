@@ -1,6 +1,6 @@
 # Arknights Race Classifier — ML-продукт (PyTorch + FastAPI + PyQt6)
 
-Сервис классификации биологических рас персонажей игры *Arknights* по изображению (портрет, полный арт или скин) по **17 визуально различимым расам** с выделением **79 морфологических маркировок** (`halo`, `horns`, `goat_horns`, `cow_horns`, `antlers`, `rabbit_ears`, `horse_ears`, `bear_ears`, `cat_ears`, `wolf_ears`, `feathers` и др.):
+Сервис классификации биологических рас персонажей игры *Arknights* по изображению (портрет, полный арт или скин) по **17 расам** с выделением **180 морфологических триггеров** и анализом **визуально-пространственного эмбеддинга `ConvNeXt`** (`halo`, `horns`, `goat_horns`, `cow_horns`, `antlers`, `rabbit_ears`, `horse_ears`, `bear_ears`, `cat_ears`, `wolf_ears`, `leopard_ears`, `deer_ears`, `feathers` и др.):
 - `canine` — псовые (`Lupo`, `Perro`, `Vulpo`)
 - `caprinae` — козлиные / овечьи (`Caprinae` — `goat_horns`, `sheep_horns`, `curled_horns`)
 - `cautus` — кроличьи (`Cautus`, включая `Cautus/Chimera` Амии — `rabbit_ears` 🥕)
@@ -20,7 +20,7 @@
 - `zalak` — грызуны (`Zalak` — `mouse_ears`, `mouse_tail`, `squirrel_ears`, `squirrel_tail`)
 
 Проект состоит из трёх частей:
-1. **Обучение модели** ([`notebooks/arknights_race_classifier.ipynb`](notebooks/arknights_race_classifier.ipynb)) — двухветвевая PyTorch-нейросеть `MarkerGuidedRaceMLP` поверх замороженного аниме-бэкбона WD14 ConvNeXt, сравнение с `LogisticRegression`, однопоточной `RaceMLP`, image-space аугментацией (`HFLIP` + кроп/яркость) и Head-Crop TTA (`0.4 * full + 0.6 * upper_head_crop`), кластеризация `KMeans`/`t-SNE` по 79 маркировкам и экспорт в ONNX.
+1. **Обучение модели** ([`notebooks/arknights_race_classifier.ipynb`](notebooks/arknights_race_classifier.ipynb)) — гибридная PyTorch-нейросеть `HybridSpatialMarkerMLP` поверх аниме-бэкбона WD14 `ConvNeXt` (теги + **180 триггеров** + предпоследний **1024D эмбеддинг** + **3 пространственных пулинга `14×14`** + Head-Crop Tag TTA `0.4 * full + 0.6 * upper_head_crop`), сравнение с `LogisticRegression`, `RaceMLP` и теговыми `MarkerGuidedRaceMLP`, кластеризация `KMeans`/`t-SNE` и экспорт в ONNX.
 2. **HTTP API** ([`app/`](app/)) — FastAPI-сервис с разовой загрузкой модели при старте, единой предобработкой, JWT-авторизацией (SQLite + Argon2 + refresh-токены + отзыв `jti`), rate-лимитом, единым форматом ошибок и метриками Prometheus.
 3. **Desktop-приложение** ([`ui/app.py`](ui/app.py)) — нативный клиент на **PyQt6**, общающийся с моделью строго по HTTP API.
 
@@ -29,7 +29,7 @@
 ## Данные и предметная область
 
 - **Источники данных:** официальные игровые аватары из [`ArknightsGameData`](https://github.com/Kengxxiao/ArknightsGameData) и официальные арты/скины с [`arknights.wiki.gg`](https://arknights.wiki.gg) (манифест [`data/arknights_manifest.csv`](data/arknights_manifest.csv)).
-- **Сколько рас в Arknights и почему 17 в модели?** В игровой таблице [`ArknightsGameData`](https://github.com/Kengxxiao/ArknightsGameData) (`handbook_info_table.json`) среди 415 записей операторов указаны **35 чистых биологических рас** (43 уникальных строки `[Race]` с учётом гибрида `Cautus/Chimera` и `Undisclosed`/`Unknown`/коллабов; около 40+ названий с учётом лора). Редкие расы с 1–4 оперативниками не проходят 5-fold групповую валидацию. Итоговый набор — **17 рас** (`>= 5` канонических персонажей в каждой). На тех же фолдах ядро из **11 морфологически чётких рас** даёт **`78.3%` Accuracy / `77.9%` Macro-F1**, тогда как на полных **17 расах** — **`68.75%` Accuracy / `62.41%` Macro-F1**, поскольку малые классы без устойчивых тегов (`durin`, `savra`, `phidia`) визуально пересекаются с человеческими или иными расами, но позволяют покрыть все основные расы игры.
+- **Сколько рас в Arknights и почему 17 в модели?** В игровой таблице [`ArknightsGameData`](https://github.com/Kengxxiao/ArknightsGameData) (`handbook_info_table.json`) среди 415 записей операторов указаны **35 чистых биологических рас** (43 уникальных строки `[Race]` с учётом гибрида `Cautus/Chimera` и `Undisclosed`/`Unknown`/коллабов; около 40+ названий с учётом лора). Редкие расы с 1–4 оперативниками не проходят 5-fold групповую валидацию. Итоговый набор — **17 рас** (`>= 5` канонических персонажей в каждой). На тех же фолдах ядро из **11 морфологически чётких рас** даёт **`79.38%` Accuracy / `79.19%` Macro-F1**, тогда как на полных **17 расах** гибридная модель достигает **`70.98%` Accuracy / `65.22%` Macro-F1** (а на чистых артах `art` — **`79.26%`**), обходя ограничения чисто теговой классификации.
 - **Проверка канона:** соответствие рас и объединение альтернативных форм операторов (альтеров) проверено по игровым досье (`spCharGroups`) и базе знаний `arknights-lore` (`Mostima` с `[Race] Undisclosed` / *Fallen Sankta* оставлена вне чистой обучающей выборки как гибридный пограничный кейс).
 - **Объём датасета:** **1 394 изображения**, **333 оператора**, **307 уникальных канонических персонажей** (`split="train"`: **1 251 изображение / 277 персонажей** для обучения и 5-fold CV; `split="test"`: **143 изображения / 30 совершенно новых персонажей** по 1–2 из каждой из 17 рас в [`examples/holdout/`](examples/holdout/) для честной отложенной проверки). Примечание: [`examples/holdout/`](examples/holdout/) содержит исключительно не участвовавшие в обучении кадры (`split="test"`), а 17 быстрых примеров [`examples/arknights_*.png`](examples/) — это эталонные портреты (`art`) всех 17 рас для UI-демонстрации (`arknights_sankta.png` также входит в holdout).
 
@@ -60,13 +60,13 @@
 
 ## Модель, маркировки и кластеризация
 
-Обучение, кластеризация (`PCA`, `t-SNE`, `KMeans`), матрицы ошибок `17×17` и экспорт оформлены в [`notebooks/arknights_race_classifier.ipynb`](notebooks/arknights_race_classifier.ipynb) (предвычисленные признаки для полного кадра, кропа головы и аугментации сохранены в [`data/wd14_features.npz`](data/wd14_features.npz)).
+Обучение, кластеризация (`PCA`, `t-SNE`, `KMeans`), матрицы ошибок `17×17` и экспорт оформлены в [`notebooks/arknights_race_classifier.ipynb`](notebooks/arknights_race_classifier.ipynb) (предвычисленные признаки тегов, кропов и визуально-пространственные векторы `ConvNeXt` сохранены в [`data/wd14_features.npz`](data/wd14_features.npz)).
 
 - **Предобработка и Head-Crop TTA:** [`app/preprocessing.py`](app/preprocessing.py) (`preprocess_image`, `make_upper_head_crop`) — EXIF-ориентация, композитинг альфа-канала на белый фон, квадратный letterbox-паддинг, bicubic resize `448×448`, `RGB -> BGR`, `float32 [0, 255]`. Для изображений крупнее иконок (`min(w, h) > 256`) дополнительно вырезается верхний квадрат портрета (`upper_head_crop`), чтобы акцентировать уши, рога и нимбы.
 - **Архитектура:**
-  - Feature extractor (`~370 МБ`, **Git LFS**): `model/wd14_model.onnx` ([`SmilingWolf/wd-v1-4-convnext-tagger-v2`](https://huggingface.co/SmilingWolf/wd-v1-4-convnext-tagger-v2)) — извлекает вероятности аниме-тегов; отбираются **1 821** активных тегов с гарантированным сохранением **79 биологических маркировок**.
-  - Классификатор (`1 438.2 KiB` / `~1.4 МиБ`): двухветвевая PyTorch-модель `MarkerGuidedRaceMLP` (`sqrt` внутри `forward()`: ветвь **79 морфологических маркировок** `Linear(79, 80) -> LayerNorm -> GELU` + контекстная ветвь `Linear(1821, 192) -> LayerNorm -> GELU` -> классификатор на **17 рас**), обучена с балансировкой весов классов (`power=0.5`), label smoothing `0.03`, `AdamW`, `CosineAnnealingLR` (`140` эпох); при инференсе логиты объединяются как **`0.4 * full + 0.6 * upper_head_crop`**.
-  - Артефакты: [`model/race_head.pt`](model/race_head.pt) (PyTorch), [`model/race_head.onnx`](model/race_head.onnx) (ONNX, макс. расхождение с PyTorch `4.77e-07`), [`model/race_head_meta.json`](model/race_head_meta.json), [`model/classes.json`](model/classes.json).
+  - Feature extractor (`~370 МБ`, **Git LFS**): `model/wd14_model.onnx` ([`SmilingWolf/wd-v1-4-convnext-tagger-v2`](https://huggingface.co/SmilingWolf/wd-v1-4-convnext-tagger-v2)). Без изменения файла на диске и без лишних зависимостей в Docker сервис в памяти открывает промежуточные узлы графа (`add_35/add:0` `14×14×1024` и `predictions_norm/add:0` `1024D`) и за **1 проход** вычисляет вероятности тегов + **`4 096D`** визуально-пространственный вектор (`[emb_norm, top_head, bot_tail, max_peak]`).
+  - Классификатор (`3 302.5 KiB` / `~3.2 МиБ`): трёхветвевая гибридная модель `HybridSpatialMarkerMLP`: ветвь **180 биологических триггеров** (`Linear(180, 96)`), контекстная ветвь **2 172** тегов (`Linear(2172, 192)`) и визуально-пространственная ветвь (`Linear(4096, 96)` с весом `0.5`) -> классификатор на **17 рас**; логиты объединяются как **`0.4 * full + 0.6 * upper_head_crop`**.
+  - Артефакты: [`model/race_head.pt`](model/race_head.pt) (PyTorch), [`model/race_head.onnx`](model/race_head.onnx) (ONNX, 2 входа `features + vis_features`, макс. расхождение с PyTorch `3.87e-07`), [`model/race_head_meta.json`](model/race_head_meta.json), [`model/classes.json`](model/classes.json).
 
 **Честная оценка (5-fold CV на `train` = 1 251 фото / 277 персонажей + независимый Holdout = 143 фото / 30 новых персонажей):**
 
@@ -74,17 +74,20 @@
 |---|---:|---:|---|
 | `LogisticRegression` (5-fold CV на train) | 61.87% | 53.77% | линейный baseline по WD14 тегам |
 | `RaceMLP` (5-fold CV на train) | 64.27% | 55.50% | однопоточная MLP без ветви маркировок |
-| `MarkerGuided + HFLIP Aug` (5-fold CV) | 68.51% | 61.62% | image-space HFLIP + кроп/яркость размывает редкие теги |
-| `MarkerGuided` (full frame only, 5-fold CV) | 67.31% | 60.27% | без кропа верхней области головы |
-| **PyTorch `MarkerGuided + Head TTA` (5-fold CV)** | **68.75%** | **62.41%** | 95% CI `[65.0%, 72.6%]`; `art` **74.3%**, `elite2` **69.5%**, `icon` **66.6%** |
-| *Референс: ядро 11 чётких рас (те же фолды)* | *78.32%* | *77.90%* | *без малых/слабо выраженных рас* |
-| **Независимый Holdout (`examples/holdout`, 143 фото, 30 новых перс.)** | **66.43%** | **61.43%** | при увер. `>=80%` (59/143 фото): **89.8%**; ср. увер. верных **77.6%** vs ошибок **55.1%** |
+| `MarkerGuided (79 + HeadTTA)` | 68.75% | 62.41% | прежняя чисто теговая модель |
+| `MarkerGuided (180 + HeadTTA)` | 69.62% | 63.38% | эффект расширения триггеров `79 -> 180` |
+| `VisualSpatialMLP (4096D -> 128D)` | 65.23% | 56.76% | только визуально-пространственные признаки |
+| `HybridSpatialMarkerMLP` (full only) | 69.30% | 63.59% | гибрид без `upper_head_crop` |
+| **PyTorch `HybridSpatialMarkerMLP + HeadTTA` (5-fold CV)** | **70.98%** | **65.22%** | 95% CI `[67.3%, 74.6%]`; `art` **79.3%**, `elite2` **71.7%**, `icon` **67.9%** |
+| *Референс: ядро 11 чётких рас (тот же гибрид)* | *79.38%* | *79.19%* | *без малых/слабо выраженных рас* |
+| **Независимый Holdout (`examples/holdout`, 143 фото, 30 новых перс.)** | **68.53%** | **63.96%** | при увер. `>=80%` (65/143 фото): **90.8%**; ср. увер. верных **77.3%** vs ошибок **51.9%** |
 
-Экспортированный [`model/race_head.onnx`](model/race_head.onnx) (`1 821` признак -> `17` классов, паритет `4.77e-07`) обучен **строго на `train` (1 251 фото)** и не видел ни одного персонажа из `examples/holdout/`. На 143 отложенных кадрах лучше всего определяются `caprinae` (**15/15 = 100%**), `sankta` (**7/7 = 100%**), `elafia` (**4/4 = 100%**), `cautus` (**9/10 = 90%, F1 = 0.947**), `sarkaz` (**13/14 = 92.9%, F1 = 0.867**), `zalak` (**8/9 = 88.9%**), `feline` (**6/7 = 85.7%**) и `vouivre` (**5/6 = 83.3%**).
+Экспортированный [`model/race_head.onnx`](model/race_head.onnx) (`2 172` тега + `4 096` визуально-пространственных признаков -> `17` классов, паритет `3.87e-07`) обучен **строго на `train` (1 251 фото)** и не видел ни одного персонажа из `examples/holdout/`. На 143 отложенных кадрах: `caprinae` **15/15 (100%)**, `sankta` **7/7 (100% recall, F1 = 0.933)**, `elafia` **4/4 (100%)**, `cautus` **9/10 (F1 = 0.947)**, `sarkaz` **13/14 (92.9%, F1 = 0.839)**, `feline` **6/7 (85.7%, F1 = 0.750)**, `zalak` **7/9 (77.8%)**.
 
 **Эксперимент с кластеризацией без учителя (`KMeans`, 17 кластеров):**
-- В общем пространстве всех тегов (`Full WD14 PCA32`): `ARI = 0.0195`, `NMI = 0.1154`, `Silhouette = 0.0849`.
-- В пространстве **79 морфологических маркировок**: `ARI = 0.3000`, `NMI = 0.5430`, `Silhouette = 0.2958`.
+- В общем пространстве тегов (`Full WD14 PCA32`): `ARI = 0.0195`, `NMI = 0.1154`, `Silhouette = 0.0849`.
+- В общем эмбеддинге `ConvNeXt 1024D PCA32`: `ARI = 0.0125`, `NMI = 0.0891`, `Silhouette = 0.0799`.
+- В пространстве **180 биологических триггеров**: `ARI = 0.2826`, `NMI = 0.5315`, `Silhouette = 0.1989`.
 
 Полный отчёт сохранён в [`data/model_metrics.json`](data/model_metrics.json) и отдаётся через `GET /model/metrics`. Независимый пакетный прогон всех 143 отложенных изображений доступен в PyQt6 (вкладка «Проверка на Holdout (143 фото)») и в CLI:
 ```bash

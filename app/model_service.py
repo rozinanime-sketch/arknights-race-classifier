@@ -15,6 +15,87 @@ from .domain import ClassScore, PredictionResult, TagScore
 from .preprocessing import InvalidImageError, make_upper_head_crop, preprocess_image
 
 
+def _encode_varint(value: int) -> bytes:
+    """Encode a non-negative integer as a protobuf base-128 varint."""
+    out = bytearray()
+    while value >= 0x80:
+        out.append((value & 0x7F) | 0x80)
+        value >>= 7
+    out.append(value)
+    return bytes(out)
+
+
+def _read_varint(buf: memoryview, pos: int) -> tuple[int, int]:
+    """Decode a protobuf base-128 varint starting at ``pos``."""
+    val = 0
+    shift = 0
+    while True:
+        byte = buf[pos]
+        pos += 1
+        val |= (byte & 0x7F) << shift
+        if byte < 0x80:
+            return val, pos
+        shift += 7
+
+
+def _encode_float_value_info(name: str) -> bytes:
+    """Build serialized ONNX ``ValueInfoProto`` for a float32 tensor output."""
+    name_bytes = name.encode("utf-8")
+    tensor_type = b"\x08\x01"  # Tensor.elem_type = FLOAT (1)
+    type_proto = b"\x0a" + _encode_varint(len(tensor_type)) + tensor_type
+    return (
+        b"\x0a"
+        + _encode_varint(len(name_bytes))
+        + name_bytes
+        + b"\x12"
+        + _encode_varint(len(type_proto))
+        + type_proto
+    )
+
+
+def _add_onnx_float_outputs(raw: bytes, extra_names: list[str]) -> bytes:
+    """Append intermediate tensor names to ``ModelProto.graph.output`` in memory.
+
+    Allows reading ConvNeXt penultimate embeddings and spatial feature maps from
+    the unmodified ``wd14_model.onnx`` backbone without extra dependencies or disk edits.
+    """
+    if not extra_names:
+        return raw
+    extra_blobs = b"".join(
+        b"\x62" + _encode_varint(len(vi)) + vi
+        for vi in (_encode_float_value_info(name) for name in extra_names)
+    )
+    mv = memoryview(raw)
+    pos = 0
+    total = len(mv)
+    while pos < total:
+        key, after_key = _read_varint(mv, pos)
+        field_num = key >> 3
+        wire_type = key & 7
+        if wire_type == 0:
+            _, pos = _read_varint(mv, after_key)
+        elif wire_type == 1:
+            pos = after_key + 8
+        elif wire_type == 5:
+            pos = after_key + 4
+        elif wire_type == 2:
+            length, body_start = _read_varint(mv, after_key)
+            body_end = body_start + length
+            if field_num == 7:  # ModelProto.graph
+                new_len = _encode_varint(length + len(extra_blobs))
+                return (
+                    raw[:after_key]
+                    + new_len
+                    + raw[body_start:body_end]
+                    + extra_blobs
+                    + raw[body_end:]
+                )
+            pos = body_end
+        else:
+            raise ValueError(f"Unsupported ONNX protobuf wire type: {wire_type}")
+    raise ValueError("ONNX ModelProto is missing GraphProto field")
+
+
 class ModelNotLoadedError(RuntimeError):
     """No usable model is currently available."""
 
@@ -32,8 +113,11 @@ class ModelService:
         self._backbone_session: Any | None = None
         self._backbone_input_name: str | None = None
         self._backbone_output_name: str | None = None
+        self._backbone_spatial_output: str | None = None
+        self._backbone_emb_output: str | None = None
         self._head_session: Any | None = None
         self._head_input_name: str | None = None
+        self._head_vis_input_name: str | None = None
         self._head_output_name: str | None = None
         self._tag_indices: np.ndarray | None = None
         self._tag_names: tuple[str, ...] = ()
@@ -97,22 +181,6 @@ class ModelService:
             options.intra_op_num_threads = self._settings.onnx_intra_op_threads
         options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
 
-        backbone_sess = ort.InferenceSession(
-            str(backbone_path),
-            sess_options=options,
-            providers=["CPUExecutionProvider"],
-        )
-        b_inputs = backbone_sess.get_inputs()
-        b_outputs = backbone_sess.get_outputs()
-        if not b_inputs or not b_outputs:
-            raise ValueError("Backbone ONNX model has no inputs or outputs")
-        b_shape = list(b_inputs[0].shape)
-        if len(b_shape) != 4 or b_shape[3] != 3:
-            raise ValueError(f"Backbone input must be (batch, H, W, 3), got {b_shape}")
-        height, width = b_shape[1], b_shape[2]
-        if not isinstance(height, int) or not isinstance(width, int):
-            raise ValueError(f"Backbone height/width must be fixed integers, got {b_shape}")
-
         head_sess = ort.InferenceSession(
             str(head_path),
             sess_options=options,
@@ -135,11 +203,66 @@ class ModelService:
                 f"classes.json has {len(classes)} labels, head ONNX outputs {h_out_shape}"
             )
 
+        head_vis_input_name: str | None = None
+        spatial_output: str | None = None
+        emb_output: str | None = None
+        extra_outputs: list[str] = []
+        if len(h_inputs) >= 2:
+            head_vis_input_name = h_inputs[1].name
+            vis_shape = list(h_inputs[1].shape)
+            expected_vis = int(meta.get("vis_features", 4096))
+            if len(vis_shape) != 2 or vis_shape[1] != expected_vis:
+                raise ValueError(
+                    f"Head ONNX visual input {vis_shape} does not match {expected_vis}"
+                )
+            spatial_output = str(
+                meta.get("spatial_output_name")
+                or "StatefulPartitionedCall/ConvNextBV1/add_35/add:0"
+            )
+            emb_output = str(
+                meta.get("embedding_output_name")
+                or "StatefulPartitionedCall/ConvNextBV1/predictions_norm/add:0"
+            )
+            extra_outputs = [spatial_output, emb_output]
+
+        if extra_outputs:
+            backbone_bytes = _add_onnx_float_outputs(backbone_path.read_bytes(), extra_outputs)
+            backbone_sess = ort.InferenceSession(
+                backbone_bytes,
+                sess_options=options,
+                providers=["CPUExecutionProvider"],
+            )
+        else:
+            backbone_sess = ort.InferenceSession(
+                str(backbone_path),
+                sess_options=options,
+                providers=["CPUExecutionProvider"],
+            )
+
+        b_inputs = backbone_sess.get_inputs()
+        b_outputs = backbone_sess.get_outputs()
+        if not b_inputs or not b_outputs:
+            raise ValueError("Backbone ONNX model has no inputs or outputs")
+        b_shape = list(b_inputs[0].shape)
+        if len(b_shape) != 4 or b_shape[3] != 3:
+            raise ValueError(f"Backbone input must be (batch, H, W, 3), got {b_shape}")
+        height, width = b_shape[1], b_shape[2]
+        if not isinstance(height, int) or not isinstance(width, int):
+            raise ValueError(f"Backbone height/width must be fixed integers, got {b_shape}")
+        b_out_names = {out.name for out in b_outputs}
+        if spatial_output is not None and spatial_output not in b_out_names:
+            raise ValueError(f"Backbone ONNX is missing spatial output: {spatial_output}")
+        if emb_output is not None and emb_output not in b_out_names:
+            raise ValueError(f"Backbone ONNX is missing embedding output: {emb_output}")
+
         self._backbone_session = backbone_sess
         self._backbone_input_name = b_inputs[0].name
         self._backbone_output_name = b_outputs[0].name
+        self._backbone_spatial_output = spatial_output
+        self._backbone_emb_output = emb_output
         self._head_session = head_sess
         self._head_input_name = h_inputs[0].name
+        self._head_vis_input_name = head_vis_input_name
         self._head_output_name = h_outputs[0].name
         self._tag_indices = tag_indices
         self._tag_names = tuple(str(t) for t in meta["selected_tags"])
@@ -206,9 +329,11 @@ class ModelService:
 
         with self._inference_lock:
             try:
-                full_logits, selected_vec, marker_vec = self._head_logits(tensor)
+                full_logits, selected_vec, marker_vec, vis_full = self._head_logits(tensor)
                 if head_tensor is not None:
-                    head_logits, head_selected_vec, head_marker_vec = self._head_logits(head_tensor)
+                    head_logits, head_selected_vec, head_marker_vec, _ = self._head_logits(
+                        head_tensor, vis_vec=vis_full
+                    )
                     logits_vec = (
                         (1.0 - self._head_blend) * full_logits
                         + self._head_blend * head_logits
@@ -263,12 +388,16 @@ class ModelService:
         )
 
     def _head_logits(
-        self, tensor: np.ndarray
-    ) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
+        self,
+        tensor: np.ndarray,
+        *,
+        vis_vec: np.ndarray | None = None,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray | None, np.ndarray | None]:
         """Run backbone + head for one preprocessed view.
 
-        Returns the raw head logits, the selected WD14 tag vector (used for the
-        human-readable detected tags) and the marker vector.
+        When the loaded head uses hybrid visual-spatial inputs and ``vis_vec`` is
+        not already supplied, extracts the ConvNeXt penultimate 1024D embedding and
+        14x14 spatial trigger pools in the same backbone pass.
         """
         assert self._backbone_session is not None
         assert self._backbone_input_name is not None
@@ -278,13 +407,23 @@ class ModelService:
         assert self._head_output_name is not None
         assert self._tag_indices is not None
 
-        raw = self._backbone_session.run(
-            [self._backbone_output_name],
+        need_vis = self._head_vis_input_name is not None and vis_vec is None
+        out_names = [self._backbone_output_name]
+        if need_vis:
+            assert self._backbone_spatial_output is not None
+            assert self._backbone_emb_output is not None
+            out_names.extend([self._backbone_spatial_output, self._backbone_emb_output])
+
+        b_results = self._backbone_session.run(
+            out_names,
             {self._backbone_input_name: tensor[np.newaxis, ...]},
-        )[0]
-        probs_all = np.asarray(raw, dtype=np.float32).reshape(-1)
+        )
+        probs_all = np.asarray(b_results[0], dtype=np.float32).reshape(-1)
         if probs_all.min() < 0.0 or probs_all.max() > 1.0:
             probs_all = 1.0 / (1.0 + np.exp(-np.clip(probs_all, -50.0, 50.0)))
+
+        if need_vis:
+            vis_vec = self._pool_spatial_features(b_results[1], b_results[2])
 
         selected_vec = probs_all[self._tag_indices].astype(np.float32)
         marker_vec = (
@@ -292,11 +431,27 @@ class ModelService:
             if self._marker_wd_indices is not None
             else None
         )
-        logits = self._head_session.run(
-            [self._head_output_name],
-            {self._head_input_name: selected_vec[np.newaxis, ...]},
-        )[0]
-        return np.asarray(logits, dtype=np.float32).reshape(-1), selected_vec, marker_vec
+        head_feed: dict[str, np.ndarray] = {self._head_input_name: selected_vec[np.newaxis, ...]}
+        if self._head_vis_input_name is not None:
+            assert vis_vec is not None
+            head_feed[self._head_vis_input_name] = vis_vec
+
+        logits = self._head_session.run([self._head_output_name], head_feed)[0]
+        return np.asarray(logits, dtype=np.float32).reshape(-1), selected_vec, marker_vec, vis_vec
+
+    @staticmethod
+    def _pool_spatial_features(fmap: np.ndarray, emb: np.ndarray) -> np.ndarray:
+        """L2-normalize global embedding + upper/lower/max spatial zones from 14x14 map."""
+        fm = np.asarray(fmap, dtype=np.float32)[0]
+        emb_vec = np.asarray(emb, dtype=np.float32).reshape(-1)
+        top_pool = fm[:, :6, 2:12].mean(axis=(1, 2))
+        bot_pool = fm[:, 7:, 1:13].mean(axis=(1, 2))
+        max_pool = fm.max(axis=(1, 2))
+        parts = []
+        for vec in (emb_vec, top_pool, bot_pool, max_pool):
+            norm = max(float(np.linalg.norm(vec)), 1e-6)
+            parts.append((vec / norm).astype(np.float32))
+        return np.concatenate(parts, axis=0)[np.newaxis, ...]
 
     @staticmethod
     def _read_classes(path: Path) -> tuple[list[str], str | None]:

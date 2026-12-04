@@ -117,7 +117,7 @@ def test_real_models_end_to_end(tmp_path) -> None:
         assert metrics.status_code == 200
         metrics_body = metrics.json()
         assert len(metrics_body["classes"]) == 17
-        assert metrics_body["accuracy"] > 0.65
+        assert metrics_body["accuracy"] > 0.70
         assert metrics_body["unseen_holdout"]["samples"] == 143
 
         prometheus = client.get("/metrics")
