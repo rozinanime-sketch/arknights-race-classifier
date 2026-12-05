@@ -272,91 +272,128 @@ MARKER_LABELS_RU: dict[str, str] = {
 }
 
 APP_STYLESHEET = """
+/* Original industrial sci-fi command-terminal palette. */
 QMainWindow, QWidget {
-    background-color: #0f141c;
-    color: #e6edf3;
+    background-color: #090c10;
+    color: #d7dde3;
     font-size: 13px;
 }
+QMainWindow {
+    border: 1px solid #39434a;
+}
 QGroupBox {
-    border: 1px solid #283244;
-    border-radius: 8px;
-    margin-top: 10px;
-    padding: 12px 10px 10px 10px;
-    font-weight: 600;
-    color: #a9c1e8;
+    border: 1px solid #354047;
+    border-radius: 2px;
+    margin-top: 12px;
+    padding: 14px 11px 11px 11px;
+    font-weight: 700;
+    color: #f0a94b;
+    background-color: #10151a;
 }
 QGroupBox::title {
     subcontrol-origin: margin;
-    left: 10px;
-    padding: 0 6px;
+    left: 12px;
+    padding: 0 8px;
+    color: #f0a94b;
+    background-color: #090c10;
 }
 QLineEdit, QSpinBox, QTextEdit {
-    background-color: #161d29;
-    border: 1px solid #2c384b;
-    border-radius: 6px;
-    padding: 6px 8px;
-    color: #e6edf3;
+    background-color: #0c1115;
+    border: 1px solid #3b474e;
+    border-radius: 2px;
+    padding: 7px 8px;
+    color: #e7ecef;
+    selection-background-color: #bd6b27;
 }
-QLineEdit:focus, QSpinBox:focus {
-    border-color: #4f8ff7;
+QLineEdit:focus, QSpinBox:focus, QTextEdit:focus {
+    border-color: #e28a35;
 }
 QPushButton {
-    background-color: #1d2738;
-    border: 1px solid #30415d;
-    border-radius: 6px;
+    background-color: #182026;
+    border: 1px solid #4a565d;
+    border-radius: 2px;
     padding: 7px 12px;
-    color: #e6edf3;
-    font-weight: 500;
+    color: #dce2e5;
+    font-weight: 600;
 }
 QPushButton:hover {
-    background-color: #26344b;
+    background-color: #263139;
+    border-color: #e28a35;
+    color: #fff1dc;
+}
+QPushButton:pressed {
+    background-color: #8b4c20;
 }
 QPushButton:disabled {
-    background-color: #151b24;
-    color: #6b7688;
+    background-color: #11161a;
+    color: #68737a;
+    border-color: #293238;
 }
 QPushButton#primaryBtn {
-    background-color: #2563eb;
-    border-color: #3b82f6;
-    color: #ffffff;
-    font-weight: 600;
-    padding: 9px 14px;
+    background-color: #b85e20;
+    border: 1px solid #f0a94b;
+    color: #fff7ea;
+    font-weight: 800;
+    padding: 10px 14px;
 }
 QPushButton#primaryBtn:hover {
-    background-color: #1d4ed8;
+    background-color: #d7772b;
+    border-color: #ffd18a;
 }
 QPushButton#primaryBtn:disabled {
-    background-color: #1e3a6d;
-    color: #93a8ce;
+    background-color: #633b25;
+    color: #bfa18a;
 }
 QTabWidget::pane {
-    border: 1px solid #283244;
-    border-radius: 8px;
-    background-color: #121822;
+    border: 1px solid #354047;
+    border-radius: 2px;
+    background-color: #0d1216;
 }
 QTabBar::tab {
-    background-color: #161d29;
-    border: 1px solid #283244;
-    padding: 7px 14px;
-    border-top-left-radius: 6px;
-    border-top-right-radius: 6px;
-    margin-right: 4px;
+    background-color: #12191e;
+    border: 1px solid #354047;
+    padding: 8px 15px;
+    border-top-left-radius: 2px;
+    border-top-right-radius: 2px;
+    margin-right: 3px;
+    color: #9da8ae;
+}
+QTabBar::tab:hover {
+    color: #f0a94b;
 }
 QTabBar::tab:selected {
-    background-color: #1f2b3d;
-    color: #ffffff;
-    font-weight: 600;
+    background-color: #252f35;
+    border-bottom-color: #e28a35;
+    color: #fff1dc;
+    font-weight: 700;
 }
 QProgressBar {
-    background-color: #161d29;
-    border: 1px solid #283244;
-    border-radius: 5px;
+    background-color: #0b1014;
+    border: 1px solid #3b474e;
+    border-radius: 2px;
     text-align: center;
     height: 18px;
+    color: #dce2e5;
 }
 QProgressBar::chunk {
-    background-color: #3b82f6;
-    border-radius: 4px;
+    background-color: #c56d25;
+    border-radius: 1px;
+}
+QScrollBar:vertical {
+    background: #0b1014;
+    width: 10px;
+    margin: 0;
+}
+QScrollBar::handle:vertical {
+    background: #465158;
+    min-height: 24px;
+    border-radius: 2px;
+}
+QToolTip {
+    background-color: #1b2429;
+    color: #fff1dc;
+    border: 1px solid #e28a35;
+    padding: 5px;
 }
 """
 
@@ -490,11 +527,12 @@ class _ImageDropPreview(QLabel):
         self.setAcceptDrops(True)
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.setMinimumHeight(250)
+        self.setObjectName("dropZone")
         self.setStyleSheet(
-            "background-color: #0b1017; border: 1px dashed #33425a; "
-            "border-radius: 8px; color: #7e8da4; padding: 12px;"
+            "background-color: #0b1014; border: 1px dashed #9b5b28; "
+            "border-radius: 2px; color: #8d999f; padding: 12px;"
         )
-        self.setText("Изображение не выбрано.\nПеретащите файл сюда или нажмите «Выбрать файл…».")
+        self.setText("NO VISUAL PAYLOAD\nПеретащите изображение сюда или выберите файл.")
         self.setWordWrap(True)
 
     def dragEnterEvent(self, event: QDragEnterEvent | None) -> None:  # noqa: N802
@@ -516,7 +554,7 @@ class MainWindow(QMainWindow):
 
     def __init__(self, base_url: str | None = None, *, auto_connect: bool = True) -> None:
         super().__init__()
-        self.setWindowTitle("Arknights Race Classifier — Desktop")
+        self.setWindowTitle("RACE//SCAN — Visual Classification Terminal")
         self.resize(1060, 740)
 
         default_url = (
@@ -560,7 +598,7 @@ class MainWindow(QMainWindow):
         left.setSpacing(10)
 
         # 1) API connection + /info
-        conn_box = QGroupBox("1. Подключение к API")
+        conn_box = QGroupBox("01 // СВЯЗЬ С API")
         conn_layout = QVBoxLayout(conn_box)
         url_row = QHBoxLayout()
         self.url_input = QLineEdit(default_url)
@@ -581,7 +619,7 @@ class MainWindow(QMainWindow):
         left.addWidget(conn_box)
 
         # 2) Auth
-        auth_box = QGroupBox("2. Авторизация (JWT)")
+        auth_box = QGroupBox("02 // ДОСТУП JWT")
         auth_layout = QFormLayout(auth_box)
         self.username_input = QLineEdit(os.environ.get("AUTH_USERNAME", "student"))
         self.password_input = QLineEdit(os.environ.get("AUTH_PASSWORD", "change-me"))
@@ -606,7 +644,7 @@ class MainWindow(QMainWindow):
         left.addWidget(auth_box)
 
         # 3) Input selection
-        input_box = QGroupBox("3. Выбор изображения")
+        input_box = QGroupBox("03 // ВХОДНОЙ ПАКЕТ")
         input_layout = QVBoxLayout(input_box)
 
         file_row = QHBoxLayout()
@@ -696,7 +734,7 @@ class MainWindow(QMainWindow):
         self.banner_label.setVisible(False)
         cls_layout.addWidget(self.banner_label)
 
-        res_box = QGroupBox("Результат предсказания")
+        res_box = QGroupBox("РЕЗУЛЬТАТ СКАНИРОВАНИЯ // CLASSIFICATION")
         res_layout = QVBoxLayout(res_box)
 
         self.pred_title = QLabel("—")
@@ -738,7 +776,7 @@ class MainWindow(QMainWindow):
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setWidget(res_box)
         cls_layout.addWidget(scroll, 1)
-        self.tabs.addTab(tab_cls, "Классификация")
+        self.tabs.addTab(tab_cls, "СКАНИРОВАНИЕ")
 
         # Tab 2: Offline model metrics
         tab_metrics = QWidget()
@@ -756,7 +794,7 @@ class MainWindow(QMainWindow):
             "Войдите в систему (JWT) и нажмите кнопку выше для загрузки отчёта."
         )
         m_layout.addWidget(self.metrics_text, 1)
-        self.tabs.addTab(tab_metrics, "Метрики модели")
+        self.tabs.addTab(tab_metrics, "ТЕЛЕМЕТРИЯ МОДЕЛИ")
 
         # Tab 3: Batch verification on unseen characters
         self._batch_worker: _BatchEvalWorker | None = None
